@@ -8,22 +8,22 @@ Completely decoupled from UI - can be tested standalone.
 
 import json
 import os
-import sys
-import time
 import queue
-import threading
 import subprocess
+import sys
+import threading
+import time
 import webbrowser
 from pathlib import Path
-from typing import Optional, List, Dict, Any
+from typing import Any
+
 import webview
 from webview import FileDialog
 
 from whisperjav.utils.process_manager import (
-    terminate_process_tree,
     PSUTIL_AVAILABLE,
+    terminate_process_tree,
 )
-
 
 # Determine REPO_ROOT for module resolution
 # Same pattern as Tkinter GUI
@@ -76,25 +76,25 @@ class WhisperJAVAPI:
     def __init__(self):
         """Initialize API state."""
         # Process state
-        self.process: Optional[subprocess.Popen] = None
+        self.process: subprocess.Popen | None = None
         self.status = "idle"  # idle, running, completed, cancelled, error
-        self.exit_code: Optional[int] = None
+        self.exit_code: int | None = None
 
         # Log streaming
         self.log_queue: queue.Queue = queue.Queue()
-        self._stream_thread: Optional[threading.Thread] = None
+        self._stream_thread: threading.Thread | None = None
 
         # Default output directory (ensure it exists and is normalized)
         self.default_output = str(_compute_default_output_dir())
 
         # Output file tracking - computed when process starts, returned on completion
-        self._expected_output_files: List[str] = []
+        self._expected_output_files: list[str] = []
 
     # ========================================================================
     # Process Management
     # ========================================================================
 
-    def build_args(self, options: Dict[str, Any]) -> List[str]:
+    def build_args(self, options: dict[str, Any]) -> list[str]:
         """
         Build CLI arguments from options dictionary.
 
@@ -125,94 +125,94 @@ class WhisperJAVAPI:
         args = []
 
         # Check for special check_only mode
-        if options.get('check_only', False):
+        if options.get("check_only", False):
             args += ["--check", "--check-verbose"]
             return args
 
         # Inputs (required)
-        inputs = options.get('inputs', [])
+        inputs = options.get("inputs", [])
         if not inputs:
             raise ValueError("Please add at least one file or folder.")
         args.extend(inputs)
 
         # Core options
-        mode = options.get('mode', 'fidelity')
+        mode = options.get("mode", "fidelity")
         args += ["--mode", mode]
 
         # Handle Transformers mode separately (uses --hf-* arguments)
-        if mode == 'transformers':
+        if mode == "transformers":
             return self._build_transformers_args(args, options)
 
         # Source audio language (for transcription)
-        source_language = options.get('source_language', 'japanese')
+        source_language = options.get("source_language", "japanese")
         args += ["--language", source_language]
 
         # Subtitle output format (native or direct-to-english)
-        subs_language = options.get('subs_language', 'native')
+        subs_language = options.get("subs_language", "native")
         args += ["--subs-language", subs_language]
 
-        sensitivity = options.get('sensitivity', 'balanced')
+        sensitivity = options.get("sensitivity", "balanced")
         args += ["--sensitivity", sensitivity]
 
         # Scene detection method (optional)
-        scene_method = options.get('scene_detection_method', '').strip()
+        scene_method = options.get("scene_detection_method", "").strip()
         if scene_method:
             args += ["--scene-detection-method", scene_method]
 
-        output_dir = options.get('output_dir', self.default_output)
+        output_dir = options.get("output_dir", self.default_output)
         args += ["--output-dir", output_dir]
 
         # Optional paths
-        temp_dir = options.get('temp_dir', '').strip()
+        temp_dir = options.get("temp_dir", "").strip()
         if temp_dir:
             args += ["--temp-dir", temp_dir]
 
-        if options.get('keep_temp', False):
+        if options.get("keep_temp", False):
             args += ["--keep-temp"]
 
         # Debug logging
-        if options.get('debug', False):
+        if options.get("debug", False):
             args += ["--debug"]
 
         # Output format (srt/vtt/both)
-        output_format = options.get('output_format', 'srt')
-        if output_format and output_format != 'srt':
+        output_format = options.get("output_format", "srt")
+        if output_format and output_format != "srt":
             args += ["--output-format", output_format]
 
         # Advanced options (WIP features)
-        if options.get('adaptive_classification', False):
+        if options.get("adaptive_classification", False):
             args += ["--adaptive-classification"]
-        if options.get('adaptive_audio_enhancement', False):
+        if options.get("adaptive_audio_enhancement", False):
             args += ["--adaptive-audio-enhancement"]
-        if options.get('smart_postprocessing', False):
+        if options.get("smart_postprocessing", False):
             args += ["--smart-postprocessing"]
 
         # Async processing
-        if options.get('async_processing', False):
+        if options.get("async_processing", False):
             args += ["--async-processing"]
 
         # Speech segmenter selection (replaces --no-vad)
-        speech_segmenter = options.get('speech_segmenter', '').strip()
+        speech_segmenter = options.get("speech_segmenter", "").strip()
         if speech_segmenter:
             args += ["--speech-segmenter", speech_segmenter]
 
         # Model override
-        model_override = options.get('model_override', '').strip()
+        model_override = options.get("model_override", "").strip()
         if model_override:
             args += ["--model", model_override]
 
         # Opening credit
-        credit = options.get('credit', '').strip()
+        credit = options.get("credit", "").strip()
         if credit:
             args += ["--credit", credit]
 
         # Accept CPU mode (skip GPU warning)
-        if options.get('accept_cpu_mode', False):
+        if options.get("accept_cpu_mode", False):
             args += ["--accept-cpu-mode"]
 
         return args
 
-    def _build_transformers_args(self, args: List[str], options: Dict[str, Any]) -> List[str]:
+    def _build_transformers_args(self, args: list[str], options: dict[str, Any]) -> list[str]:
         """
         Build CLI arguments for Transformers mode.
 
@@ -225,22 +225,22 @@ class WhisperJAVAPI:
         - If hf_customized=True: Pass all HF parameters explicitly.
         """
         # Source/subtitle language
-        source_language = options.get('source_language', 'japanese')
+        source_language = options.get("source_language", "japanese")
         args += ["--language", source_language]
 
-        subs_language = options.get('subs_language', 'native')
+        subs_language = options.get("subs_language", "native")
         args += ["--subs-language", subs_language]
 
         # Output directory
-        output_dir = options.get('output_dir', self.default_output)
+        output_dir = options.get("output_dir", self.default_output)
         args += ["--output-dir", output_dir]
 
         # Device is always passed (essential arg)
-        hf_device = options.get('hf_device', 'auto')
+        hf_device = options.get("hf_device", "auto")
         args += ["--hf-device", str(hf_device)]
 
         # Check if user explicitly customized parameters
-        is_customized = options.get('hf_customized', False)
+        is_customized = options.get("hf_customized", False)
 
         # GUI default model - matches the label "transformers (HF kotoba-bilingual 6GB VRAM)"
         # This must be passed even in minimal mode to ensure the correct model is used
@@ -249,17 +249,17 @@ class WhisperJAVAPI:
         if is_customized:
             # Full params mode: pass all HF parameters explicitly
             hf_optional_params = {
-                'hf_model_id': '--hf-model-id',
-                'hf_chunk_length': '--hf-chunk-length',
-                'hf_stride': '--hf-stride',
-                'hf_batch_size': '--hf-batch-size',
-                'hf_scene': '--hf-scene',
-                'hf_beam_size': '--hf-beam-size',
-                'hf_temperature': '--hf-temperature',
-                'hf_attn': '--hf-attn',
-                'hf_timestamps': '--hf-timestamps',
-                'hf_language': '--hf-language',
-                'hf_dtype': '--hf-dtype',
+                "hf_model_id": "--hf-model-id",
+                "hf_chunk_length": "--hf-chunk-length",
+                "hf_stride": "--hf-stride",
+                "hf_batch_size": "--hf-batch-size",
+                "hf_scene": "--hf-scene",
+                "hf_beam_size": "--hf-beam-size",
+                "hf_temperature": "--hf-temperature",
+                "hf_attn": "--hf-attn",
+                "hf_timestamps": "--hf-timestamps",
+                "hf_language": "--hf-language",
+                "hf_dtype": "--hf-dtype",
             }
 
             for key, cli_arg in hf_optional_params.items():
@@ -272,27 +272,27 @@ class WhisperJAVAPI:
             args += ["--hf-model-id", GUI_DEFAULT_MODEL]
 
         # Common arguments
-        temp_dir = options.get('temp_dir', '').strip()
+        temp_dir = options.get("temp_dir", "").strip()
         if temp_dir:
             args += ["--temp-dir", temp_dir]
 
-        if options.get('keep_temp', False):
+        if options.get("keep_temp", False):
             args += ["--keep-temp"]
 
-        if options.get('debug', False):
+        if options.get("debug", False):
             args += ["--debug"]
 
         # Output format (srt/vtt/both)
-        output_format = options.get('output_format', 'srt')
-        if output_format and output_format != 'srt':
+        output_format = options.get("output_format", "srt")
+        if output_format and output_format != "srt":
             args += ["--output-format", output_format]
 
-        if options.get('accept_cpu_mode', False):
+        if options.get("accept_cpu_mode", False):
             args += ["--accept-cpu-mode"]
 
         return args
 
-    def _compute_expected_outputs(self, options: Dict[str, Any], is_ensemble: bool = False) -> List[str]:
+    def _compute_expected_outputs(self, options: dict[str, Any], is_ensemble: bool = False) -> list[str]:
         """
         Compute expected output SRT file paths based on mode and inputs.
 
@@ -306,22 +306,22 @@ class WhisperJAVAPI:
         Returns:
             List of expected output SRT file paths
         """
-        inputs = options.get('inputs', [])
-        output_dir = options.get('output_dir', self.default_output)
-        source_language = options.get('source_language', 'japanese')
+        inputs = options.get("inputs", [])
+        output_dir = options.get("output_dir", self.default_output)
+        source_language = options.get("source_language", "japanese")
 
         # Also check 'mode' key for backward compatibility with start_process
-        mode = options.get('mode', '')
-        use_ensemble_naming = is_ensemble or mode == 'ensemble'
+        mode = options.get("mode", "")
+        use_ensemble_naming = is_ensemble or mode == "ensemble"
 
         # Map source language to ISO 639-1 code for filename
         lang_codes = {
-            'japanese': 'ja',
-            'english': 'en',
-            'chinese': 'zh',
-            'korean': 'ko',
+            "japanese": "ja",
+            "english": "en",
+            "chinese": "zh",
+            "korean": "ko",
         }
-        lang_code = lang_codes.get(source_language, 'ja')
+        lang_code = lang_codes.get(source_language, "ja")
 
         # Detect "source" sentinel: output next to each input video
         output_to_source = isinstance(output_dir, str) and output_dir.lower().strip() == "source"
@@ -347,7 +347,7 @@ class WhisperJAVAPI:
 
         return expected_files
 
-    def start_process(self, options: Dict[str, Any]) -> Dict[str, Any]:
+    def start_process(self, options: dict[str, Any]) -> dict[str, Any]:
         """
         Start WhisperJAV subprocess with given options.
 
@@ -364,10 +364,7 @@ class WhisperJAVAPI:
         """
         # Check if already running
         if self.process is not None:
-            return {
-                "success": False,
-                "message": "Process already running"
-            }
+            return {"success": False, "message": "Process already running"}
 
         try:
             # Build arguments
@@ -409,33 +406,20 @@ class WhisperJAVAPI:
             self.exit_code = None
 
             # Start log streaming thread
-            self._stream_thread = threading.Thread(
-                target=self._stream_output,
-                daemon=True
-            )
+            self._stream_thread = threading.Thread(target=self._stream_output, daemon=True)
             self._stream_thread.start()
 
-            return {
-                "success": True,
-                "message": "Process started successfully",
-                "command": cmd_display
-            }
+            return {"success": True, "message": "Process started successfully", "command": cmd_display}
 
         except ValueError as e:
             # Invalid options
-            return {
-                "success": False,
-                "message": str(e)
-            }
+            return {"success": False, "message": str(e)}
         except Exception as e:
             # Unexpected error
             self.status = "error"
-            return {
-                "success": False,
-                "message": f"Failed to start process: {e}"
-            }
+            return {"success": False, "message": f"Failed to start process: {e}"}
 
-    def cancel_process(self) -> Dict[str, Any]:
+    def cancel_process(self) -> dict[str, Any]:
         """
         Cancel the running subprocess and all its children.
 
@@ -446,10 +430,7 @@ class WhisperJAVAPI:
             dict: Response with success status
         """
         if self.process is None:
-            return {
-                "success": False,
-                "message": "No process running"
-            }
+            return {"success": False, "message": "No process running"}
 
         try:
             self.status = "cancelled"
@@ -464,22 +445,18 @@ class WhisperJAVAPI:
                         self.log_queue.put(f"[WARNING] {error}\n")
 
                 terminated_count = len(result["terminated"]) + len(result["killed"])
-                self.log_queue.put(
-                    f"\n[CANCELLED] Terminated {terminated_count} process(es).\n"
-                )
+                self.log_queue.put(f"\n[CANCELLED] Terminated {terminated_count} process(es).\n")
 
                 if not result["success"]:
                     # Clean up process reference even on partial failure
                     self.process = None
                     return {
                         "success": False,
-                        "message": f"Some processes may not have been terminated: {result['errors']}"
+                        "message": f"Some processes may not have been terminated: {result['errors']}",
                     }
             else:
                 # Fallback: basic termination (original behavior)
-                self.log_queue.put(
-                    "\n[WARNING] psutil not available - child processes may not be terminated.\n"
-                )
+                self.log_queue.put("\n[WARNING] psutil not available - child processes may not be terminated.\n")
                 self.process.terminate()
                 try:
                     self.process.wait(timeout=5)
@@ -491,19 +468,13 @@ class WhisperJAVAPI:
             # Clean up process reference
             self.process = None
 
-            return {
-                "success": True,
-                "message": "Process cancelled"
-            }
+            return {"success": True, "message": "Process cancelled"}
         except Exception as e:
             # Ensure process reference is cleared on error
             self.process = None
-            return {
-                "success": False,
-                "message": f"Failed to cancel process: {e}"
-            }
+            return {"success": False, "message": f"Failed to cancel process: {e}"}
 
-    def get_process_status(self) -> Dict[str, Any]:
+    def get_process_status(self) -> dict[str, Any]:
         """
         Get current process status.
 
@@ -530,11 +501,7 @@ class WhisperJAVAPI:
                 self.status = "error"
                 self.log_queue.put(f"\n[ERROR] Process exited with code {self.exit_code}.\n")
 
-        result = {
-            "status": self.status,
-            "exit_code": self.exit_code,
-            "has_logs": not self.log_queue.empty()
-        }
+        result = {"status": self.status, "exit_code": self.exit_code, "has_logs": not self.log_queue.empty()}
 
         # Include output files when completed (for post-processing like translation)
         if self.status == "completed" and self._expected_output_files:
@@ -559,7 +526,7 @@ class WhisperJAVAPI:
             if self.process:
                 self.process.wait()
 
-    def get_logs(self) -> List[str]:
+    def get_logs(self) -> list[str]:
         """
         Fetch new log lines from the queue.
 
@@ -581,7 +548,7 @@ class WhisperJAVAPI:
     # File Dialogs
     # ========================================================================
 
-    def select_files(self) -> Dict[str, Any]:
+    def select_files(self) -> dict[str, Any]:
         """
         Open native file dialog to select multiple video files.
 
@@ -595,10 +562,7 @@ class WhisperJAVAPI:
         """
         windows = webview.windows
         if not windows:
-            return {
-                "success": False,
-                "message": "No active window"
-            }
+            return {"success": False, "message": "No active window"}
 
         window = windows[0]
 
@@ -606,28 +570,18 @@ class WhisperJAVAPI:
         # iterated character-by-character by pywebview and cause parse errors (e.g., 'M').
         # Use semicolon-separated patterns without spaces for compatibility.
         file_types = [
-            'Media Files (*.mp4;*.mkv;*.avi;*.flv;*.wmv;*.webm;*.mpg;*.mpeg;*.ts;*.mp3;*.wav;*.aac;*.m4a;*.m4b;*.flac;*.ogg;*.opus)',
-            'All Files (*.*)'
+            "Media Files (*.mp4;*.mkv;*.avi;*.flv;*.wmv;*.webm;*.mpg;*.mpeg;*.ts;*.mp3;*.wav;*.aac;*.m4a;*.m4b;*.flac;*.ogg;*.opus)",
+            "All Files (*.*)",
         ]
 
-        result = window.create_file_dialog(
-            FileDialog.OPEN,
-            allow_multiple=True,
-            file_types=file_types
-        )
+        result = window.create_file_dialog(FileDialog.OPEN, allow_multiple=True, file_types=file_types)
 
         if result and len(result) > 0:
-            return {
-                "success": True,
-                "paths": result
-            }
+            return {"success": True, "paths": result}
         else:
-            return {
-                "success": False,
-                "message": "No files selected"
-            }
+            return {"success": False, "message": "No files selected"}
 
-    def select_folder(self) -> Dict[str, Any]:
+    def select_folder(self) -> dict[str, Any]:
         """
         Open native folder dialog to select a folder.
 
@@ -641,29 +595,18 @@ class WhisperJAVAPI:
         """
         windows = webview.windows
         if not windows:
-            return {
-                "success": False,
-                "message": "No active window"
-            }
+            return {"success": False, "message": "No active window"}
 
         window = windows[0]
 
-        result = window.create_file_dialog(
-            FileDialog.FOLDER
-        )
+        result = window.create_file_dialog(FileDialog.FOLDER)
 
         if result and len(result) > 0:
-            return {
-                "success": True,
-                "path": result[0]
-            }
+            return {"success": True, "path": result[0]}
         else:
-            return {
-                "success": False,
-                "message": "No folder selected"
-            }
+            return {"success": False, "message": "No folder selected"}
 
-    def select_output_directory(self) -> Dict[str, Any]:
+    def select_output_directory(self) -> dict[str, Any]:
         """
         Open native folder dialog to select output directory.
 
@@ -679,54 +622,49 @@ class WhisperJAVAPI:
 
     # ── BYOP (Bring Your Own Provider) ──────────────────────────
 
-    def select_xxl_exe(self) -> Dict[str, Any]:
+    def select_xxl_exe(self) -> dict[str, Any]:
         """Open file dialog to select Faster Whisper XXL executable."""
         windows = webview.windows
         if not windows:
             return {"success": False, "message": "No active window"}
 
         window = windows[0]
-        file_types = [
-            'Executable Files (*.exe)',
-            'All Files (*.*)'
-        ]
+        file_types = ["Executable Files (*.exe)", "All Files (*.*)"]
 
-        result = window.create_file_dialog(
-            FileDialog.OPEN,
-            allow_multiple=False,
-            file_types=file_types
-        )
+        result = window.create_file_dialog(FileDialog.OPEN, allow_multiple=False, file_types=file_types)
 
         if result and len(result) > 0:
             return {"success": True, "path": result[0]}
         return {"success": False, "message": "No file selected"}
 
-    def get_byop_preferences(self) -> Dict[str, Any]:
+    def get_byop_preferences(self) -> dict[str, Any]:
         """Return persisted BYOP preferences from asr_config.json."""
         try:
             from whisperjav.config.manager import ConfigManager
+
             mgr = ConfigManager()
             prefs = mgr.get_ui_preferences()
-            return prefs.get('byop', {})
+            return prefs.get("byop", {})
         except Exception:
             return {}
 
-    def save_byop_preferences(self, prefs: Dict[str, Any]) -> Dict[str, Any]:
+    def save_byop_preferences(self, prefs: dict[str, Any]) -> dict[str, Any]:
         """Persist BYOP preferences (xxl_exe_path, xxl_extra_args) to asr_config.json."""
         try:
             from whisperjav.config.manager import ConfigManager
+
             mgr = ConfigManager()
             ui_prefs = mgr.get_ui_preferences()
-            byop = ui_prefs.get('byop', {})
+            byop = ui_prefs.get("byop", {})
             byop.update(prefs)
-            ui_prefs['byop'] = byop
+            ui_prefs["byop"] = byop
             mgr.update_ui_preferences(ui_prefs)
             mgr.save_config()
             return {"success": True}
         except Exception as e:
             return {"success": False, "message": str(e)}
 
-    def open_output_folder(self, path: str) -> Dict[str, Any]:
+    def open_output_folder(self, path: str) -> dict[str, Any]:
         """
         Open output folder in file explorer.
 
@@ -747,15 +685,9 @@ class WhisperJAVAPI:
             else:
                 subprocess.run(["xdg-open", str(folder)])
 
-            return {
-                "success": True,
-                "message": "Folder opened"
-            }
+            return {"success": True, "message": "Folder opened"}
         except Exception as e:
-            return {
-                "success": False,
-                "message": f"Cannot open folder: {e}"
-            }
+            return {"success": False, "message": f"Cannot open folder: {e}"}
 
     # ========================================================================
     # Configuration & Defaults
@@ -772,7 +704,7 @@ class WhisperJAVAPI:
         self.default_output = str(_compute_default_output_dir())
         return self.default_output
 
-    def get_version(self) -> Dict[str, Any]:
+    def get_version(self) -> dict[str, Any]:
         """
         Get WhisperJAV version information.
 
@@ -790,6 +722,7 @@ class WhisperJAVAPI:
                 __version_display__,
                 __version_info__,
             )
+
             return {
                 "success": True,
                 "version": __version_display__,
@@ -798,17 +731,13 @@ class WhisperJAVAPI:
             }
         except ImportError:
             # Fallback if version module not found
-            return {
-                "success": False,
-                "version": "unknown",
-                "message": "Could not load version information"
-            }
+            return {"success": False, "version": "unknown", "message": "Could not load version information"}
 
     # ========================================================================
     # Component Introspection (v3.0 - Dynamic GUI support)
     # ========================================================================
 
-    def get_available_components(self) -> Dict[str, Any]:
+    def get_available_components(self) -> dict[str, Any]:
         """
         Get all available components for dynamic GUI population.
 
@@ -817,17 +746,12 @@ class WhisperJAVAPI:
         """
         try:
             from whisperjav.config.components import get_all_components
-            return {
-                "success": True,
-                "components": get_all_components()
-            }
-        except Exception as e:
-            return {
-                "success": False,
-                "error": str(e)
-            }
 
-    def get_component_schema(self, component_type: str, name: str) -> Dict[str, Any]:
+            return {"success": True, "components": get_all_components()}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    def get_component_schema(self, component_type: str, name: str) -> dict[str, Any]:
         """
         Get parameter schema for a specific component.
 
@@ -840,19 +764,13 @@ class WhisperJAVAPI:
         """
         try:
             from whisperjav.config.components import get_component
-            component = get_component(component_type, name)
-            return {
-                "success": True,
-                "schema": component.get_schema(),
-                "metadata": component.to_dict()
-            }
-        except Exception as e:
-            return {
-                "success": False,
-                "error": str(e)
-            }
 
-    def get_legacy_pipelines(self) -> Dict[str, Any]:
+            component = get_component(component_type, name)
+            return {"success": True, "schema": component.get_schema(), "metadata": component.to_dict()}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    def get_legacy_pipelines(self) -> dict[str, Any]:
         """
         Get available legacy pipeline names and info.
 
@@ -861,18 +779,12 @@ class WhisperJAVAPI:
         """
         try:
             from whisperjav.config.legacy import LEGACY_PIPELINES, list_legacy_pipelines
-            return {
-                "success": True,
-                "pipelines": list_legacy_pipelines(),
-                "info": LEGACY_PIPELINES
-            }
-        except Exception as e:
-            return {
-                "success": False,
-                "error": str(e)
-            }
 
-    def get_component_defaults(self, component_type: str, name: str) -> Dict[str, Any]:
+            return {"success": True, "pipelines": list_legacy_pipelines(), "info": LEGACY_PIPELINES}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    def get_component_defaults(self, component_type: str, name: str) -> dict[str, Any]:
         """
         Get default parameter values for a component.
 
@@ -885,26 +797,21 @@ class WhisperJAVAPI:
         """
         try:
             from whisperjav.config.components import get_component
+
             component = get_component(component_type, name)
 
             # Get defaults from the balanced preset or Options defaults
-            if hasattr(component, 'presets') and 'balanced' in component.presets:
-                defaults = component.presets['balanced'].model_dump()
+            if hasattr(component, "presets") and "balanced" in component.presets:
+                defaults = component.presets["balanced"].model_dump()
             else:
                 # Fall back to Options class defaults
                 defaults = component.Options().model_dump()
 
-            return {
-                "success": True,
-                "defaults": defaults
-            }
+            return {"success": True, "defaults": defaults}
         except Exception as e:
-            return {
-                "success": False,
-                "error": str(e)
-            }
+            return {"success": False, "error": str(e)}
 
-    def get_speech_segmenter_backends(self) -> Dict[str, Any]:
+    def get_speech_segmenter_backends(self) -> dict[str, Any]:
         """
         Get available speech segmenter backends with availability status.
 
@@ -917,18 +824,13 @@ class WhisperJAVAPI:
         """
         try:
             from whisperjav.modules.speech_segmentation import SpeechSegmenterFactory
-            backends = SpeechSegmenterFactory.get_available_backends()
-            return {
-                "success": True,
-                "backends": backends
-            }
-        except Exception as e:
-            return {
-                "success": False,
-                "error": str(e)
-            }
 
-    def get_speech_enhancer_backends(self) -> Dict[str, Any]:
+            backends = SpeechSegmenterFactory.get_available_backends()
+            return {"success": True, "backends": backends}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    def get_speech_enhancer_backends(self) -> dict[str, Any]:
         """
         Get available speech enhancer backends with availability status.
 
@@ -941,22 +843,17 @@ class WhisperJAVAPI:
         """
         try:
             from whisperjav.modules.speech_enhancement import SpeechEnhancerFactory
+
             backends = SpeechEnhancerFactory.get_available_backends()
-            return {
-                "success": True,
-                "backends": backends
-            }
+            return {"success": True, "backends": backends}
         except Exception as e:
-            return {
-                "success": False,
-                "error": str(e)
-            }
+            return {"success": False, "error": str(e)}
 
     # ========================================================================
     # Schema Endpoints for Customize Modal (Phase 1 - GUI Enhancement)
     # ========================================================================
 
-    def _load_tool_yaml(self, filename: str) -> Dict[str, Any]:
+    def _load_tool_yaml(self, filename: str) -> dict[str, Any]:
         """Load a tool YAML config file from v4/ecosystems/tools directory."""
         import yaml
 
@@ -967,12 +864,12 @@ class WhisperJAVAPI:
             return {}
 
         try:
-            with open(yaml_path, 'r', encoding='utf-8') as f:
+            with open(yaml_path, encoding="utf-8") as f:
                 return yaml.safe_load(f) or {}
         except Exception:
             return {}
 
-    def _convert_gui_hints_to_schema(self, gui_hints: Dict, spec: Dict) -> Dict[str, Any]:
+    def _convert_gui_hints_to_schema(self, gui_hints: dict, spec: dict) -> dict[str, Any]:
         """Convert YAML gui hints to frontend schema format."""
         schema = {}
 
@@ -1003,23 +900,27 @@ class WhisperJAVAPI:
 
             # Add widget-specific properties
             if hints.get("widget") == "slider":
-                schema[param_name].update({
-                    "min": hints.get("min", 0),
-                    "max": hints.get("max", 1),
-                    "step": hints.get("step", 0.1),
-                })
+                schema[param_name].update(
+                    {
+                        "min": hints.get("min", 0),
+                        "max": hints.get("max", 1),
+                        "step": hints.get("step", 0.1),
+                    }
+                )
             elif hints.get("widget") == "dropdown":
                 schema[param_name]["options"] = hints.get("options", [])
             elif hints.get("widget") in ("spinner", "number"):
-                schema[param_name].update({
-                    "min": hints.get("min", 0),
-                    "max": hints.get("max", 100),
-                    "step": hints.get("step", 1),
-                })
+                schema[param_name].update(
+                    {
+                        "min": hints.get("min", 0),
+                        "max": hints.get("max", 100),
+                        "step": hints.get("step", 1),
+                    }
+                )
 
         return schema
 
-    def _extract_groups(self, gui_hints: Dict) -> Dict[str, List[str]]:
+    def _extract_groups(self, gui_hints: dict) -> dict[str, list[str]]:
         """Extract parameter groups from gui hints."""
         groups = {}
         for param_name, hints in gui_hints.items():
@@ -1029,7 +930,7 @@ class WhisperJAVAPI:
             groups[group].append(param_name)
         return groups
 
-    def get_segmenter_schema(self, backend: str) -> Dict[str, Any]:
+    def get_segmenter_schema(self, backend: str) -> dict[str, Any]:
         """
         Get parameter schema for a speech segmenter backend.
 
@@ -1065,44 +966,32 @@ class WhisperJAVAPI:
                 "parameters": {},
                 "defaults": {},
                 "info_message": "Audio will be processed without VAD segmentation. "
-                               "This may result in less accurate timing but faster processing.",
+                "This may result in less accurate timing but faster processing.",
             }
 
         yaml_file = yaml_files.get(backend)
         if not yaml_file:
-            return {
-                "success": False,
-                "error": f"Unknown segmenter backend: {backend}"
-            }
+            return {"success": False, "error": f"Unknown segmenter backend: {backend}"}
 
         try:
             config = self._load_tool_yaml(yaml_file)
             if not config:
-                return {
-                    "success": False,
-                    "error": f"Could not load config for {backend}"
-                }
+                return {"success": False, "error": f"Could not load config for {backend}"}
 
             return {
                 "success": True,
                 "backend": backend,
                 "display_name": config.get("metadata", {}).get("displayName", backend),
                 "description": config.get("metadata", {}).get("description", ""),
-                "parameters": self._convert_gui_hints_to_schema(
-                    config.get("gui", {}),
-                    config.get("spec", {})
-                ),
+                "parameters": self._convert_gui_hints_to_schema(config.get("gui", {}), config.get("spec", {})),
                 "defaults": config.get("spec", {}),
                 "presets": config.get("presets", {}),
                 "groups": self._extract_groups(config.get("gui", {})),
             }
         except Exception as e:
-            return {
-                "success": False,
-                "error": str(e)
-            }
+            return {"success": False, "error": str(e)}
 
-    def get_enhancer_schema(self, backend: str) -> Dict[str, Any]:
+    def get_enhancer_schema(self, backend: str) -> dict[str, Any]:
         """
         Get parameter schema for a speech enhancer backend.
 
@@ -1125,23 +1014,35 @@ class WhisperJAVAPI:
                         "label": "Audio Effects",
                         "description": "Select effects to apply (order matters)",
                         "options": [
-                            {"value": "loudnorm", "label": "Loudness Normalize",
-                             "description": "EBU R128 normalization (-16 LUFS)"},
-                            {"value": "normalize", "label": "Dynamic Normalize",
-                             "description": "Normalize audio dynamics"},
-                            {"value": "compress", "label": "Compress",
-                             "description": "Dynamic range compression"},
-                            {"value": "denoise", "label": "Denoise",
-                             "description": "FFT-based noise reduction"},
-                            {"value": "highpass", "label": "High-pass (80Hz)",
-                             "description": "Remove low frequency rumble"},
-                            {"value": "lowpass", "label": "Low-pass (8kHz)",
-                             "description": "Remove high frequency hiss"},
-                            {"value": "deess", "label": "De-ess",
-                             "description": "Reduce sibilants",
-                             "warning": "Not recommended for Japanese - removes し/す/せ sounds"},
-                            {"value": "amplify", "label": "Amplify (+3dB)",
-                             "description": "Volume boost"},
+                            {
+                                "value": "loudnorm",
+                                "label": "Loudness Normalize",
+                                "description": "EBU R128 normalization (-16 LUFS)",
+                            },
+                            {
+                                "value": "normalize",
+                                "label": "Dynamic Normalize",
+                                "description": "Normalize audio dynamics",
+                            },
+                            {"value": "compress", "label": "Compress", "description": "Dynamic range compression"},
+                            {"value": "denoise", "label": "Denoise", "description": "FFT-based noise reduction"},
+                            {
+                                "value": "highpass",
+                                "label": "High-pass (80Hz)",
+                                "description": "Remove low frequency rumble",
+                            },
+                            {
+                                "value": "lowpass",
+                                "label": "Low-pass (8kHz)",
+                                "description": "Remove high frequency hiss",
+                            },
+                            {
+                                "value": "deess",
+                                "label": "De-ess",
+                                "description": "Reduce sibilants",
+                                "warning": "Not recommended for Japanese - removes し/す/せ sounds",
+                            },
+                            {"value": "amplify", "label": "Amplify (+3dB)", "description": "Volume boost"},
                         ],
                         "default": ["loudnorm"],
                     }
@@ -1257,15 +1158,12 @@ class WhisperJAVAPI:
                 "parameters": {},
                 "defaults": {},
                 "info_message": "Audio will be processed without denoising or enhancement. "
-                               "This is fastest but may produce lower quality on noisy audio.",
+                "This is fastest but may produce lower quality on noisy audio.",
             }
 
-        return {
-            "success": False,
-            "error": f"Unknown enhancer backend: {backend}"
-        }
+        return {"success": False, "error": f"Unknown enhancer backend: {backend}"}
 
-    def get_scene_detector_schema(self, backend: str) -> Dict[str, Any]:
+    def get_scene_detector_schema(self, backend: str) -> dict[str, Any]:
         """
         Get parameter schema for a scene detector backend.
 
@@ -1284,7 +1182,7 @@ class WhisperJAVAPI:
                 "parameters": {},
                 "defaults": {},
                 "info_message": "The entire audio file will be processed as a single scene. "
-                               "This may cause issues with long files (>30 minutes).",
+                "This may cause issues with long files (>30 minutes).",
             }
 
         # Dynamic lookup via naming convention: {backend}-scene-detection.yaml
@@ -1293,31 +1191,22 @@ class WhisperJAVAPI:
         try:
             config = self._load_tool_yaml(yaml_file)
             if not config:
-                return {
-                    "success": False,
-                    "error": f"Could not load config for {backend}"
-                }
+                return {"success": False, "error": f"Could not load config for {backend}"}
 
             return {
                 "success": True,
                 "backend": backend,
                 "display_name": config.get("metadata", {}).get("displayName", backend),
                 "description": config.get("metadata", {}).get("description", ""),
-                "parameters": self._convert_gui_hints_to_schema(
-                    config.get("gui", {}),
-                    config.get("spec", {})
-                ),
+                "parameters": self._convert_gui_hints_to_schema(config.get("gui", {}), config.get("spec", {})),
                 "defaults": config.get("spec", {}),
                 "presets": config.get("presets", {}),
                 "groups": self._extract_groups(config.get("gui", {})),
             }
         except Exception as e:
-            return {
-                "success": False,
-                "error": str(e)
-            }
+            return {"success": False, "error": str(e)}
 
-    def get_available_backends(self) -> Dict[str, Any]:
+    def get_available_backends(self) -> dict[str, Any]:
         """
         Get all available backends with availability status.
 
@@ -1325,9 +1214,9 @@ class WhisperJAVAPI:
             Dict with segmenters, enhancers, and scene_detectors lists
         """
         try:
-            from whisperjav.modules.speech_segmentation import SpeechSegmenterFactory
-            from whisperjav.modules.speech_enhancement import SpeechEnhancerFactory
             from whisperjav.modules.scene_detection_backends import SceneDetectorFactory
+            from whisperjav.modules.speech_enhancement import SpeechEnhancerFactory
+            from whisperjav.modules.speech_segmentation import SpeechSegmenterFactory
 
             return {
                 "success": True,
@@ -1336,12 +1225,9 @@ class WhisperJAVAPI:
                 "scene_detectors": SceneDetectorFactory.get_available_backends(),
             }
         except Exception as e:
-            return {
-                "success": False,
-                "error": str(e)
-            }
+            return {"success": False, "error": str(e)}
 
-    def validate_ensemble_config(self, options: Dict[str, Any]) -> Dict[str, Any]:
+    def validate_ensemble_config(self, options: dict[str, Any]) -> dict[str, Any]:
         """
         Validate ensemble configuration before processing.
 
@@ -1355,87 +1241,69 @@ class WhisperJAVAPI:
         warnings = []
 
         try:
-            from whisperjav.config.components import get_component, get_all_components
+            from whisperjav.config.components import get_component
 
             # Check required fields
-            if not options.get('inputs'):
-                errors.append({
-                    "field": "inputs",
-                    "message": "At least one input file is required"
-                })
+            if not options.get("inputs"):
+                errors.append({"field": "inputs", "message": "At least one input file is required"})
 
             # Validate ASR selection
-            asr_name = options.get('asr', '')
+            asr_name = options.get("asr", "")
             if not asr_name:
-                errors.append({
-                    "field": "asr",
-                    "message": "Please select an ASR engine"
-                })
+                errors.append({"field": "asr", "message": "Please select an ASR engine"})
             else:
                 try:
-                    get_component('asr', asr_name)
+                    get_component("asr", asr_name)
                 except Exception:
-                    errors.append({
-                        "field": "asr",
-                        "message": f"Unknown ASR component: {asr_name}"
-                    })
+                    errors.append({"field": "asr", "message": f"Unknown ASR component: {asr_name}"})
 
             # Validate VAD selection (can be 'none')
-            vad_name = options.get('vad', 'none')
-            if vad_name and vad_name != 'none':
+            vad_name = options.get("vad", "none")
+            if vad_name and vad_name != "none":
                 try:
-                    get_component('vad', vad_name)
+                    get_component("vad", vad_name)
                 except Exception:
-                    errors.append({
-                        "field": "vad",
-                        "message": f"Unknown VAD component: {vad_name}"
-                    })
+                    errors.append({"field": "vad", "message": f"Unknown VAD component: {vad_name}"})
 
             # Validate features
-            features = options.get('features', [])
+            features = options.get("features", [])
             for feature_name in features:
                 try:
-                    get_component('features', feature_name)
+                    get_component("features", feature_name)
                 except Exception:
-                    errors.append({
-                        "field": f"features.{feature_name}",
-                        "message": f"Unknown feature: {feature_name}"
-                    })
+                    errors.append({"field": f"features.{feature_name}", "message": f"Unknown feature: {feature_name}"})
 
             # Validate overrides against component schemas
-            overrides = options.get('overrides', {})
+            overrides = options.get("overrides", {})
             for key, value in overrides.items():
                 # Parse key like "asr.beam_size" or "vad.threshold"
-                parts = key.split('.', 1)
+                parts = key.split(".", 1)
                 if len(parts) != 2:
-                    errors.append({
-                        "field": f"overrides.{key}",
-                        "message": f"Invalid override key format: {key}"
-                    })
+                    errors.append({"field": f"overrides.{key}", "message": f"Invalid override key format: {key}"})
                     continue
 
                 comp_type, param_name = parts
 
                 # Map component type
-                if comp_type == 'asr':
+                if comp_type == "asr":
                     comp_name = asr_name
-                elif comp_type == 'vad':
+                elif comp_type == "vad":
                     comp_name = vad_name
-                elif comp_type == 'features':
+                elif comp_type == "features":
                     # For features, extract feature name from param
                     # e.g., "features.scene_detection.max_duration_s"
-                    feature_parts = param_name.split('.', 1)
+                    feature_parts = param_name.split(".", 1)
                     if len(feature_parts) == 2:
                         comp_name = feature_parts[0]
                         param_name = feature_parts[1]
-                        comp_type = 'features'
+                        comp_type = "features"
                     else:
                         continue
                 else:
                     continue
 
                 # Validate parameter value against schema
-                if comp_name and comp_name != 'none':
+                if comp_name and comp_name != "none":
                     try:
                         component = get_component(comp_type, comp_name)
                         schema = component.get_schema()
@@ -1443,46 +1311,38 @@ class WhisperJAVAPI:
                         # Find parameter in schema
                         param_schema = None
                         for p in schema:
-                            if p['name'] == param_name:
+                            if p["name"] == param_name:
                                 param_schema = p
                                 break
 
-                        if param_schema and 'constraints' in param_schema:
-                            constraints = param_schema['constraints']
-                            if 'ge' in constraints and value < constraints['ge']:
-                                errors.append({
-                                    "field": f"overrides.{key}",
-                                    "message": f"Value {value} is below minimum {constraints['ge']}"
-                                })
-                            if 'le' in constraints and value > constraints['le']:
-                                errors.append({
-                                    "field": f"overrides.{key}",
-                                    "message": f"Value {value} exceeds maximum {constraints['le']}"
-                                })
+                        if param_schema and "constraints" in param_schema:
+                            constraints = param_schema["constraints"]
+                            if "ge" in constraints and value < constraints["ge"]:
+                                errors.append(
+                                    {
+                                        "field": f"overrides.{key}",
+                                        "message": f"Value {value} is below minimum {constraints['ge']}",
+                                    }
+                                )
+                            if "le" in constraints and value > constraints["le"]:
+                                errors.append(
+                                    {
+                                        "field": f"overrides.{key}",
+                                        "message": f"Value {value} exceeds maximum {constraints['le']}",
+                                    }
+                                )
                     except Exception:
                         pass  # Skip validation if component not found
 
             if errors:
-                return {
-                    "valid": False,
-                    "errors": errors,
-                    "warnings": warnings
-                }
+                return {"valid": False, "errors": errors, "warnings": warnings}
 
-            return {
-                "valid": True,
-                "errors": [],
-                "warnings": warnings
-            }
+            return {"valid": True, "errors": [], "warnings": warnings}
 
         except Exception as e:
-            return {
-                "valid": False,
-                "errors": [{"field": "general", "message": str(e)}],
-                "warnings": []
-            }
+            return {"valid": False, "errors": [{"field": "general", "message": str(e)}], "warnings": []}
 
-    def start_ensemble_process(self, options: Dict[str, Any]) -> Dict[str, Any]:
+    def start_ensemble_process(self, options: dict[str, Any]) -> dict[str, Any]:
         """
         Start WhisperJAV subprocess with ensemble configuration.
 
@@ -1505,19 +1365,13 @@ class WhisperJAVAPI:
         """
         # Check if already running
         if self.process is not None:
-            return {
-                "success": False,
-                "message": "Process already running"
-            }
+            return {"success": False, "message": "Process already running"}
 
         # Validate configuration first
         validation = self.validate_ensemble_config(options)
-        if not validation.get('valid', False):
-            error_msgs = [e['message'] for e in validation.get('errors', [])]
-            return {
-                "success": False,
-                "message": "Invalid configuration: " + "; ".join(error_msgs)
-            }
+        if not validation.get("valid", False):
+            error_msgs = [e["message"] for e in validation.get("errors", [])]
+            return {"success": False, "message": "Invalid configuration: " + "; ".join(error_msgs)}
 
         try:
             # Build ensemble-specific arguments
@@ -1556,31 +1410,18 @@ class WhisperJAVAPI:
             self.exit_code = None
 
             # Start log streaming thread
-            self._stream_thread = threading.Thread(
-                target=self._stream_output,
-                daemon=True
-            )
+            self._stream_thread = threading.Thread(target=self._stream_output, daemon=True)
             self._stream_thread.start()
 
-            return {
-                "success": True,
-                "message": "Ensemble process started successfully",
-                "command": cmd_display
-            }
+            return {"success": True, "message": "Ensemble process started successfully", "command": cmd_display}
 
         except ValueError as e:
-            return {
-                "success": False,
-                "message": str(e)
-            }
+            return {"success": False, "message": str(e)}
         except Exception as e:
             self.status = "error"
-            return {
-                "success": False,
-                "message": f"Failed to start ensemble process: {e}"
-            }
+            return {"success": False, "message": f"Failed to start ensemble process: {e}"}
 
-    def _build_ensemble_args(self, options: Dict[str, Any]) -> List[str]:
+    def _build_ensemble_args(self, options: dict[str, Any]) -> list[str]:
         """
         Build CLI arguments for ensemble processing.
 
@@ -1593,51 +1434,52 @@ class WhisperJAVAPI:
         args = []
 
         # Inputs (required)
-        inputs = options.get('inputs', [])
+        inputs = options.get("inputs", [])
         if not inputs:
             raise ValueError("Please add at least one file or folder.")
         args.extend(inputs)
 
         # Ensemble mode uses direct component specification
         # Use --asr, --vad flags instead of --mode
-        asr = options.get('asr', 'faster_whisper')
+        asr = options.get("asr", "faster_whisper")
         args += ["--asr", asr]
 
-        vad = options.get('vad', 'none')
+        vad = options.get("vad", "none")
         args += ["--vad", vad]
 
         # Features
-        features = options.get('features', [])
+        features = options.get("features", [])
         if features:
             args += ["--features", ",".join(features)]
 
         # Language settings
-        language = options.get('language', 'ja')
+        language = options.get("language", "ja")
         args += ["--language", language]
 
-        task = options.get('task', 'transcribe')
+        task = options.get("task", "transcribe")
         args += ["--task", task]
 
         # Output directory
-        output_dir = options.get('output_dir', self.default_output)
+        output_dir = options.get("output_dir", self.default_output)
         args += ["--output-dir", output_dir]
 
         # Parameter overrides - pass as JSON
-        overrides = options.get('overrides', {})
+        overrides = options.get("overrides", {})
         if overrides:
             import json
+
             args += ["--overrides", json.dumps(overrides)]
 
         # Optional paths
-        temp_dir = options.get('temp_dir', '').strip()
+        temp_dir = options.get("temp_dir", "").strip()
         if temp_dir:
             args += ["--temp-dir", temp_dir]
 
-        if options.get('keep_temp', False):
+        if options.get("keep_temp", False):
             args += ["--keep-temp"]
 
         # Verbosity
-        verbosity = options.get('verbosity', 'summary')
+        verbosity = options.get("verbosity", "summary")
         if verbosity:
             args += ["--verbosity", verbosity]
 
@@ -1647,7 +1489,7 @@ class WhisperJAVAPI:
     # Transformers Pipeline Methods
     # ========================================================================
 
-    def _load_hf_models_registry(self) -> Dict[str, Any]:
+    def _load_hf_models_registry(self) -> dict[str, Any]:
         """
         Load HuggingFace models registry from YAML config.
 
@@ -1662,29 +1504,34 @@ class WhisperJAVAPI:
         fallback = {
             "default_model": "kotoba-tech/kotoba-whisper-bilingual-v1.0",
             "models": [
-                {"id": "kotoba-tech/kotoba-whisper-bilingual-v1.0", "label": "Kotoba Bilingual v1.0 (Recommended)", "category": "kotoba"},
+                {
+                    "id": "kotoba-tech/kotoba-whisper-bilingual-v1.0",
+                    "label": "Kotoba Bilingual v1.0 (Recommended)",
+                    "category": "kotoba",
+                },
                 {"id": "kotoba-tech/kotoba-whisper-v2.2", "label": "Kotoba v2.2 (Japanese only)", "category": "kotoba"},
                 {"id": "kotoba-tech/kotoba-whisper-v2.0", "label": "Kotoba v2.0", "category": "kotoba"},
                 {"id": "openai/whisper-large-v3-turbo", "label": "Whisper Large v3 Turbo", "category": "openai"},
-            ]
+            ],
         }
 
         # Locate registry file relative to this module
         registry_path = (
-            Path(__file__).parent.parent /
-            "config" / "v4" / "ecosystems" / "transformers" / "hf_models_registry.yaml"
+            Path(__file__).parent.parent / "config" / "v4" / "ecosystems" / "transformers" / "hf_models_registry.yaml"
         )
 
         if not registry_path.exists():
             # Try alternate path (if running from different location)
-            alt_path = REPO_ROOT / "whisperjav" / "config" / "v4" / "ecosystems" / "transformers" / "hf_models_registry.yaml"
+            alt_path = (
+                REPO_ROOT / "whisperjav" / "config" / "v4" / "ecosystems" / "transformers" / "hf_models_registry.yaml"
+            )
             if alt_path.exists():
                 registry_path = alt_path
             else:
                 return fallback
 
         try:
-            with open(registry_path, "r", encoding="utf-8") as f:
+            with open(registry_path, encoding="utf-8") as f:
                 registry = yaml.safe_load(f)
 
             if not registry or "models" not in registry:
@@ -1692,14 +1539,14 @@ class WhisperJAVAPI:
 
             return {
                 "default_model": registry.get("default_model", fallback["default_model"]),
-                "models": registry.get("models", fallback["models"])
+                "models": registry.get("models", fallback["models"]),
             }
 
         except Exception:
             # YAML parse error or other issue - fall back silently
             return fallback
 
-    def get_transformers_schema(self) -> Dict[str, Any]:
+    def get_transformers_schema(self) -> dict[str, Any]:
         """
         Get parameter schema for Transformers pipeline customize modal.
 
@@ -1714,10 +1561,7 @@ class WhisperJAVAPI:
 
         # Convert registry format to dropdown options format
         # Registry: {"id": "...", "label": "..."} -> Options: {"value": "...", "label": "..."}
-        model_options = [
-            {"value": m["id"], "label": m["label"]}
-            for m in registry["models"]
-        ]
+        model_options = [{"value": m["id"], "label": m["label"]} for m in registry["models"]]
         default_model = registry["default_model"]
 
         return {
@@ -1728,7 +1572,7 @@ class WhisperJAVAPI:
                         "type": "dropdown",
                         "label": "Model",
                         "options": model_options,
-                        "default": default_model
+                        "default": default_model,
                     },
                     "device": {
                         "type": "dropdown",
@@ -1738,7 +1582,7 @@ class WhisperJAVAPI:
                             {"value": "cuda", "label": "CUDA (GPU)"},
                             {"value": "cpu", "label": "CPU"},
                         ],
-                        "default": "auto"
+                        "default": "auto",
                     },
                     "dtype": {
                         "type": "dropdown",
@@ -1749,7 +1593,7 @@ class WhisperJAVAPI:
                             {"value": "bfloat16", "label": "BFloat16"},
                             {"value": "float32", "label": "Float32 (slower)"},
                         ],
-                        "default": "auto"
+                        "default": "auto",
                     },
                 },
                 "chunking": {
@@ -1759,7 +1603,7 @@ class WhisperJAVAPI:
                         "min": 5,
                         "max": 30,
                         "step": 1,
-                        "default": 15
+                        "default": 15,
                     },
                     "stride_length_s": {
                         "type": "slider",
@@ -1767,7 +1611,7 @@ class WhisperJAVAPI:
                         "min": 0,
                         "max": 10,
                         "step": 0.5,
-                        "default": 0  # 0 means auto-calculate as chunk/6
+                        "default": 0,  # 0 means auto-calculate as chunk/6
                     },
                     "batch_size": {
                         "type": "slider",
@@ -1775,25 +1619,18 @@ class WhisperJAVAPI:
                         "min": 1,
                         "max": 32,
                         "step": 1,
-                        "default": 16
+                        "default": 16,
                     },
                 },
                 "quality": {
-                    "beam_size": {
-                        "type": "slider",
-                        "label": "Beam Size",
-                        "min": 1,
-                        "max": 10,
-                        "step": 1,
-                        "default": 5
-                    },
+                    "beam_size": {"type": "slider", "label": "Beam Size", "min": 1, "max": 10, "step": 1, "default": 5},
                     "temperature": {
                         "type": "slider",
                         "label": "Temperature",
                         "min": 0.0,
                         "max": 1.0,
                         "step": 0.1,
-                        "default": 0.0
+                        "default": 0.0,
                     },
                     "attn_implementation": {
                         "type": "dropdown",
@@ -1803,7 +1640,7 @@ class WhisperJAVAPI:
                             {"value": "flash_attention_2", "label": "Flash Attention 2"},
                             {"value": "eager", "label": "Eager (slowest)"},
                         ],
-                        "default": "sdpa"
+                        "default": "sdpa",
                     },
                     "timestamps": {
                         "type": "dropdown",
@@ -1812,7 +1649,7 @@ class WhisperJAVAPI:
                             {"value": "segment", "label": "Segment-level"},
                             {"value": "word", "label": "Word-level"},
                         ],
-                        "default": "segment"
+                        "default": "segment",
                     },
                 },
                 "scene": {
@@ -1824,13 +1661,13 @@ class WhisperJAVAPI:
                             {"value": "auditok", "label": "Auditok (energy-based)"},
                             {"value": "silero", "label": "Silero (neural VAD)"},
                         ],
-                        "default": "none"
+                        "default": "none",
                     },
                 },
-            }
+            },
         }
 
-    def get_qwen_schema(self) -> Dict[str, Any]:
+    def get_qwen_schema(self) -> dict[str, Any]:
         """
         Get parameter schema for Qwen3-ASR pipeline customize modal.
 
@@ -1933,7 +1770,9 @@ class WhisperJAVAPI:
                         "label": "Min Duration",
                         "description": "Minimum scene length (default: 12s)",
                         "group": "scene_bounds",
-                        "min": 5, "max": 60, "step": 1,
+                        "min": 5,
+                        "max": 60,
+                        "step": 1,
                         "default": 12,
                     },
                     "scene_max_duration": {
@@ -1941,21 +1780,27 @@ class WhisperJAVAPI:
                         "label": "Max Duration",
                         "description": "Maximum scene length (default: 48s)",
                         "group": "scene_bounds",
-                        "min": 20, "max": 300, "step": 5,
+                        "min": 20,
+                        "max": 300,
+                        "step": 5,
                         "default": 48,
                     },
                     "chunk_threshold": {
                         "type": "slider",
                         "label": "Frame Gap Threshold",
                         "description": "Silence gap (seconds) that splits speech into separate frames. Lower = more smaller frames, higher = fewer larger frames.",
-                        "min": 0.3, "max": 5.0, "step": 0.1,
+                        "min": 0.3,
+                        "max": 5.0,
+                        "step": 0.1,
                         "default": 1.0,
                     },
                     "max_group_duration": {
                         "type": "slider",
                         "label": "Max Group Duration",
                         "description": "Maximum duration for VAD segment grouping",
-                        "min": 3, "max": 60, "step": 1,
+                        "min": 3,
+                        "max": 60,
+                        "step": 1,
                         "default": 6,
                     },
                     "vad_threshold": {
@@ -1963,7 +1808,9 @@ class WhisperJAVAPI:
                         "label": "VAD Threshold",
                         "description": "Speech detection probability threshold. Overrides sensitivity preset. Lower = more sensitive.",
                         "group": "vad_settings",
-                        "min": 0.05, "max": 0.80, "step": 0.05,
+                        "min": 0.05,
+                        "max": 0.80,
+                        "step": 0.05,
                         "default": 0.35,
                     },
                     "vad_padding": {
@@ -1971,7 +1818,9 @@ class WhisperJAVAPI:
                         "label": "VAD Padding (ms)",
                         "description": "Padding around detected speech segments (ms). Overrides sensitivity preset.",
                         "group": "vad_settings",
-                        "min": 50, "max": 600, "step": 25,
+                        "min": 50,
+                        "max": 600,
+                        "step": 25,
                         "default": 250,
                     },
                 },
@@ -1981,14 +1830,18 @@ class WhisperJAVAPI:
                         "type": "slider",
                         "label": "Batch Size",
                         "description": "1 recommended for accuracy, higher for speed",
-                        "min": 1, "max": 8, "step": 1,
+                        "min": 1,
+                        "max": 8,
+                        "step": 1,
                         "default": 1,
                     },
                     "max_new_tokens": {
                         "type": "slider",
                         "label": "Max New Tokens",
                         "description": "Maximum tokens per segment (4096 covers ~5-10 min audio)",
-                        "min": 1024, "max": 8192, "step": 512,
+                        "min": 1024,
+                        "max": 8192,
+                        "step": 512,
                         "default": 4096,
                     },
                     # Safety (collapsed in frontend via <details>)
@@ -1997,7 +1850,9 @@ class WhisperJAVAPI:
                         "label": "Repetition Penalty",
                         "description": "Penalizes repeated tokens (1.0=off, >1.0=penalize)",
                         "group": "safety",
-                        "min": 0.8, "max": 2.0, "step": 0.05,
+                        "min": 0.8,
+                        "max": 2.0,
+                        "step": 0.05,
                         "default": 1.1,
                     },
                     "max_tokens_per_audio_second": {
@@ -2005,7 +1860,9 @@ class WhisperJAVAPI:
                         "label": "Token Budget",
                         "description": "Max tokens per audio second. Prevents runaway generation.",
                         "group": "safety",
-                        "min": 5.0, "max": 40.0, "step": 1.0,
+                        "min": 5.0,
+                        "max": 40.0,
+                        "step": 1.0,
                         "default": 20.0,
                     },
                 },
@@ -2061,14 +1918,18 @@ class WhisperJAVAPI:
                         "type": "slider",
                         "label": "Tier 1 Duration (s)",
                         "description": "Initial group duration for step-down",
-                        "min": 4.0, "max": 30.0, "step": 1.0,
+                        "min": 4.0,
+                        "max": 30.0,
+                        "step": 1.0,
                         "default": 6.0,
                     },
                     "stepdown_fallback_group": {
                         "type": "slider",
                         "label": "Tier 2 Duration (s)",
                         "description": "Tight fallback group duration",
-                        "min": 4.0, "max": 15.0, "step": 1.0,
+                        "min": 4.0,
+                        "max": 15.0,
+                        "step": 1.0,
                         "default": 6.0,
                     },
                 },
@@ -2097,10 +1958,10 @@ class WhisperJAVAPI:
                         "default": "high_moan",
                     },
                 },
-            }
+            },
         }
 
-    def get_cohere_schema(self) -> Dict[str, Any]:
+    def get_cohere_schema(self) -> dict[str, Any]:
         """
         Get the focused parameter schema for Cohere-Transcribe customize modal.
 
@@ -2223,7 +2084,7 @@ class WhisperJAVAPI:
     # Two-Pass Ensemble Methods
     # ========================================================================
 
-    def get_pipeline_defaults(self, pipeline: str, sensitivity: str) -> Dict[str, Any]:
+    def get_pipeline_defaults(self, pipeline: str, sensitivity: str) -> dict[str, Any]:
         """
         Get resolved parameters for a pipeline+sensitivity combination.
 
@@ -2236,7 +2097,7 @@ class WhisperJAVAPI:
         """
         # Handle Transformers separately (doesn't use legacy config resolution)
         # NOTE: Default model must match GUI label "transformers (HF kotoba-bilingual 6GB VRAM)"
-        if pipeline == 'transformers':
+        if pipeline == "transformers":
             return {
                 "success": True,
                 "pipeline": "transformers",
@@ -2262,62 +2123,58 @@ class WhisperJAVAPI:
         try:
             from whisperjav.config.legacy import resolve_legacy_pipeline
 
-            config = resolve_legacy_pipeline(
-                pipeline_name=pipeline,
-                sensitivity=sensitivity,
-                task='transcribe'
-            )
+            config = resolve_legacy_pipeline(pipeline_name=pipeline, sensitivity=sensitivity, task="transcribe")
 
             # Determine scene detection method (default: auditok)
-            scene_detection_method = 'auditok'
-            if 'features' in config and config['features'].get('scene_detection'):
+            scene_detection_method = "auditok"
+            if "features" in config and config["features"].get("scene_detection"):
                 # Could be enhanced to read from config if specified
                 pass
 
             # M11: Detect V3 config by structure, not pipeline name string
             # V3 configs (like kotoba) have 'params.asr', legacy have 'params.decoder'
-            is_v3_config = 'asr' in config.get('params', {})
+            is_v3_config = "asr" in config.get("params", {})
             is_kotoba = is_v3_config  # Currently only kotoba uses V3
 
             if is_v3_config:
                 # Kotoba uses V3 structure with params.asr
-                asr_params = config.get('params', {}).get('asr', {})
+                asr_params = config.get("params", {}).get("asr", {})
                 return {
                     "success": True,
                     "pipeline": pipeline,
                     "sensitivity": sensitivity,
-                    "model": config.get('model', {}).get('model_name', 'kotoba-tech/kotoba-whisper-v2.0-faster'),
+                    "model": config.get("model", {}).get("model_name", "kotoba-tech/kotoba-whisper-v2.0-faster"),
                     "is_kotoba": True,
                     "params": {
                         "decoder": {
-                            "task": asr_params.get('task', 'transcribe'),
-                            "language": asr_params.get('language', 'ja'),
-                            "beam_size": asr_params.get('beam_size', 3),
-                            "best_of": asr_params.get('best_of', 3),
-                            "patience": asr_params.get('patience', 2.0),
-                            "suppress_blank": asr_params.get('suppress_blank', True),
-                            "without_timestamps": asr_params.get('without_timestamps', False),
+                            "task": asr_params.get("task", "transcribe"),
+                            "language": asr_params.get("language", "ja"),
+                            "beam_size": asr_params.get("beam_size", 3),
+                            "best_of": asr_params.get("best_of", 3),
+                            "patience": asr_params.get("patience", 2.0),
+                            "suppress_blank": asr_params.get("suppress_blank", True),
+                            "without_timestamps": asr_params.get("without_timestamps", False),
                         },
                         "provider": {
-                            "temperature": asr_params.get('temperature', [0.0, 0.3]),
-                            "compression_ratio_threshold": asr_params.get('compression_ratio_threshold', 2.4),
-                            "logprob_threshold": asr_params.get('logprob_threshold', -1.5),
-                            "no_speech_threshold": asr_params.get('no_speech_threshold', 0.34),
-                            "condition_on_previous_text": asr_params.get('condition_on_previous_text', True),
-                            "word_timestamps": asr_params.get('word_timestamps', False),
+                            "temperature": asr_params.get("temperature", [0.0, 0.3]),
+                            "compression_ratio_threshold": asr_params.get("compression_ratio_threshold", 2.4),
+                            "logprob_threshold": asr_params.get("logprob_threshold", -1.5),
+                            "no_speech_threshold": asr_params.get("no_speech_threshold", 0.34),
+                            "condition_on_previous_text": asr_params.get("condition_on_previous_text", True),
+                            "word_timestamps": asr_params.get("word_timestamps", False),
                             # Internal VAD parameters (kotoba-specific)
-                            "vad_filter": asr_params.get('vad_filter', True),
-                            "vad_threshold": asr_params.get('vad_threshold', 0.01),
-                            "min_speech_duration_ms": asr_params.get('min_speech_duration_ms', 90),
-                            "max_speech_duration_s": asr_params.get('max_speech_duration_s', 28.0),
-                            "min_silence_duration_ms": asr_params.get('min_silence_duration_ms', 150),
-                            "speech_pad_ms": asr_params.get('speech_pad_ms', 400),
-                            "repetition_penalty": asr_params.get('repetition_penalty', 1.0),
-                            "no_repeat_ngram_size": asr_params.get('no_repeat_ngram_size', 0),
+                            "vad_filter": asr_params.get("vad_filter", True),
+                            "vad_threshold": asr_params.get("vad_threshold", 0.01),
+                            "min_speech_duration_ms": asr_params.get("min_speech_duration_ms", 90),
+                            "max_speech_duration_s": asr_params.get("max_speech_duration_s", 28.0),
+                            "min_silence_duration_ms": asr_params.get("min_silence_duration_ms", 150),
+                            "speech_pad_ms": asr_params.get("speech_pad_ms", 400),
+                            "repetition_penalty": asr_params.get("repetition_penalty", 1.0),
+                            "no_repeat_ngram_size": asr_params.get("no_repeat_ngram_size", 0),
                         },
-                        "vad": {}  # Empty - kotoba uses internal VAD, not external
+                        "vad": {},  # Empty - kotoba uses internal VAD, not external
                     },
-                    "scene_detection_method": scene_detection_method
+                    "scene_detection_method": scene_detection_method,
                 }
 
             # Return the params section for customization (standard pipelines)
@@ -2327,20 +2184,17 @@ class WhisperJAVAPI:
                 "sensitivity": sensitivity,
                 "is_kotoba": False,
                 "params": {
-                    "decoder": config['params']['decoder'],
-                    "provider": config['params']['provider'],
-                    "vad": config['params']['vad']
+                    "decoder": config["params"]["decoder"],
+                    "provider": config["params"]["provider"],
+                    "vad": config["params"]["vad"],
                 },
-                "model": config['model'],
-                "scene_detection_method": scene_detection_method
+                "model": config["model"],
+                "scene_detection_method": scene_detection_method,
             }
         except Exception as e:
-            return {
-                "success": False,
-                "error": str(e)
-            }
+            return {"success": False, "error": str(e)}
 
-    def get_merge_strategies(self) -> Dict[str, Any]:
+    def get_merge_strategies(self) -> dict[str, Any]:
         """
         Get available merge strategies for two-pass ensemble.
 
@@ -2349,17 +2203,12 @@ class WhisperJAVAPI:
         """
         try:
             from whisperjav.ensemble.merge import get_available_strategies
-            return {
-                "success": True,
-                "strategies": get_available_strategies()
-            }
-        except Exception as e:
-            return {
-                "success": False,
-                "error": str(e)
-            }
 
-    def start_ensemble_twopass(self, config: Dict[str, Any]) -> Dict[str, Any]:
+            return {"success": True, "strategies": get_available_strategies()}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    def start_ensemble_twopass(self, config: dict[str, Any]) -> dict[str, Any]:
         """
         Start two-pass ensemble processing.
 
@@ -2386,10 +2235,7 @@ class WhisperJAVAPI:
         """
         # Check if already running
         if self.process is not None:
-            return {
-                "success": False,
-                "message": "Process already running"
-            }
+            return {"success": False, "message": "Process already running"}
 
         try:
             # Build CLI arguments for two-pass ensemble
@@ -2431,31 +2277,18 @@ class WhisperJAVAPI:
             self.exit_code = None
 
             # Start log streaming thread
-            self._stream_thread = threading.Thread(
-                target=self._stream_output,
-                daemon=True
-            )
+            self._stream_thread = threading.Thread(target=self._stream_output, daemon=True)
             self._stream_thread.start()
 
-            return {
-                "success": True,
-                "message": "Two-pass ensemble started successfully",
-                "command": cmd_display
-            }
+            return {"success": True, "message": "Two-pass ensemble started successfully", "command": cmd_display}
 
         except ValueError as e:
-            return {
-                "success": False,
-                "message": str(e)
-            }
+            return {"success": False, "message": str(e)}
         except Exception as e:
             self.status = "error"
-            return {
-                "success": False,
-                "message": f"Failed to start two-pass ensemble: {e}"
-            }
+            return {"success": False, "message": f"Failed to start two-pass ensemble: {e}"}
 
-    def _build_twopass_args(self, config: Dict[str, Any]) -> List[str]:
+    def _build_twopass_args(self, config: dict[str, Any]) -> list[str]:
         """
         Build CLI arguments for two-pass ensemble processing.
 
@@ -2481,10 +2314,11 @@ class WhisperJAVAPI:
             List of CLI arguments
         """
         import json
+
         args = []
 
         # Inputs (required)
-        inputs = config.get('inputs', [])
+        inputs = config.get("inputs", [])
         if not inputs:
             raise ValueError("Please add at least one file or folder.")
         args.extend(inputs)
@@ -2493,41 +2327,41 @@ class WhisperJAVAPI:
         args.append("--ensemble")
 
         # Serial mode: finish each file before starting the next
-        if config.get('serial_mode', False):
+        if config.get("serial_mode", False):
             args.append("--ensemble-serial")
 
         # Pass 1 configuration
-        pass1 = config.get('pass1', {})
-        p1_pipeline = pass1.get('pipeline', 'balanced')
+        pass1 = config.get("pass1", {})
+        p1_pipeline = pass1.get("pipeline", "balanced")
         # ChronosJAV variants (anime-whisper, cohere) all route through the
         # qwen outer-shell pipeline; the specific generator backend is
         # selected via --pass1-qwen-params generator_backend below.
-        if p1_pipeline in ('anime-whisper', 'cohere'):
-            p1_pipeline = 'qwen'
+        if p1_pipeline in ("anime-whisper", "cohere"):
+            p1_pipeline = "qwen"
         args += ["--pass1-pipeline", p1_pipeline]
 
-        if pass1.get('isTransformers'):
+        if pass1.get("isTransformers"):
             # Transformers pass: no sensitivity, handle HF params
-            if pass1.get('customized') and pass1.get('params'):
-                args += ["--pass1-hf-params", json.dumps(pass1['params'])]
+            if pass1.get("customized") and pass1.get("params"):
+                args += ["--pass1-hf-params", json.dumps(pass1["params"])]
             # else: minimal args - backend uses model defaults
-        elif pass1.get('isQwen'):
+        elif pass1.get("isQwen"):
             # Qwen pass: sensitivity resolves segmenter config via YAML presets
-            if pass1.get('sensitivity'):
-                args += ["--pass1-sensitivity", pass1['sensitivity']]
+            if pass1.get("sensitivity"):
+                args += ["--pass1-sensitivity", pass1["sensitivity"]]
             # Always inject framer from state (even when not customized)
-            qwen1_params = dict(pass1.get('params') or {}) if pass1.get('customized') else {}
-            if pass1.get('framer'):
-                qwen1_params['framer'] = pass1['framer']
-            if pass1.get('isAnimeWhisper'):
-                qwen1_params['generator_backend'] = 'anime-whisper'
-                qwen1_params.setdefault('timestamp_mode', 'vad_only')
-                qwen1_params.setdefault('assembly_cleaner', 'passthrough')
-                qwen1_params.setdefault('stepdown', False)
-            elif pass1.get('isCohere'):
-                qwen1_params['generator_backend'] = 'cohere'
-                qwen1_params.setdefault('timestamp_mode', 'aligner_vad_fallback')  # D7
-                qwen1_params.setdefault('assembly_cleaner', 'passthrough')         # D3
+            qwen1_params = dict(pass1.get("params") or {}) if pass1.get("customized") else {}
+            if pass1.get("framer"):
+                qwen1_params["framer"] = pass1["framer"]
+            if pass1.get("isAnimeWhisper"):
+                qwen1_params["generator_backend"] = "anime-whisper"
+                qwen1_params.setdefault("timestamp_mode", "vad_only")
+                qwen1_params.setdefault("assembly_cleaner", "passthrough")
+                qwen1_params.setdefault("stepdown", False)
+            elif pass1.get("isCohere"):
+                qwen1_params["generator_backend"] = "cohere"
+                qwen1_params.setdefault("timestamp_mode", "aligner_vad_fallback")  # D7
+                qwen1_params.setdefault("assembly_cleaner", "passthrough")  # D3
                 # stepdown defaults to True for Cohere (aligner ON by D7)
                 # Triple-flip enforcement (plan §4.6): when the user disables the
                 # aligner via Customize Parameters → aligner_backend='none', three
@@ -2535,29 +2369,29 @@ class WhisperJAVAPI:
                 # consistent: timestamp_mode → vad_only, stepdown → False, and
                 # the aligner choice stays 'none'. We enforce here at pack time
                 # so a manually-edited preset cannot leave the trio in conflict.
-                if qwen1_params.get('aligner_backend') == 'none':
-                    qwen1_params['timestamp_mode'] = 'vad_only'
-                    qwen1_params['stepdown'] = False
+                if qwen1_params.get("aligner_backend") == "none":
+                    qwen1_params["timestamp_mode"] = "vad_only"
+                    qwen1_params["stepdown"] = False
             if qwen1_params:
                 args += ["--pass1-qwen-params", json.dumps(qwen1_params)]
         else:
             # Legacy pass: use sensitivity
-            args += ["--pass1-sensitivity", pass1.get('sensitivity', 'balanced')]
-            if pass1.get('customized') and pass1.get('params'):
-                args += ["--pass1-params", json.dumps(pass1['params'])]
+            args += ["--pass1-sensitivity", pass1.get("sensitivity", "balanced")]
+            if pass1.get("customized") and pass1.get("params"):
+                args += ["--pass1-params", json.dumps(pass1["params"])]
 
         # Pass 1: Scene Detector
         # Note: All pipelines use --pass1-scene-detector. For Qwen, pass_worker.py
         # translates this to qwen_scene parameter.
-        scene1 = pass1.get('sceneDetector')
-        if scene1 and scene1 != 'none':
+        scene1 = pass1.get("sceneDetector")
+        if scene1 and scene1 != "none":
             args += ["--pass1-scene-detector", scene1]
 
         # Pass 1: Speech Segmenter
         # - Transformers: Skip (uses HF internal chunking)
         # - Qwen/Legacy: Use --pass1-speech-segmenter (pass_worker.py translates to qwen_segmenter for Qwen)
-        segmenter1 = pass1.get('speechSegmenter')
-        if pass1.get('isTransformers'):
+        segmenter1 = pass1.get("speechSegmenter")
+        if pass1.get("isTransformers"):
             # Transformers: Skip segmenter entirely (HF internal chunking)
             pass
         else:
@@ -2570,94 +2404,94 @@ class WhisperJAVAPI:
         # Pass 1: Speech Enhancer
         # Note: All pipelines use --pass1-speech-enhancer. For Qwen, pass_worker.py
         # translates this to qwen_enhancer parameter.
-        enhancer1 = pass1.get('speechEnhancer')
-        if enhancer1 and enhancer1 != 'none':
+        enhancer1 = pass1.get("speechEnhancer")
+        if enhancer1 and enhancer1 != "none":
             # Handle FFmpeg DSP with selected effects
-            if enhancer1 == 'ffmpeg-dsp':
-                dsp_effects = pass1.get('dspEffects', ['loudnorm'])
-                effects_str = ','.join(dsp_effects) if dsp_effects else 'loudnorm'
+            if enhancer1 == "ffmpeg-dsp":
+                dsp_effects = pass1.get("dspEffects", ["loudnorm"])
+                effects_str = ",".join(dsp_effects) if dsp_effects else "loudnorm"
                 args += ["--pass1-speech-enhancer", f"ffmpeg-dsp:{effects_str}"]
             else:
                 args += ["--pass1-speech-enhancer", enhancer1]
 
         # Pass 1: Enhance-for-VAD (dual-track: enhanced audio for VAD, original for ASR)
         # Only effective for Qwen pipeline; pass_worker.py silently ignores for others.
-        if pass1.get('enhanceForVad') and enhancer1 and enhancer1 not in ('none', ''):
+        if pass1.get("enhanceForVad") and enhancer1 and enhancer1 not in ("none", ""):
             args += ["--pass1-enhance-for-vad"]
 
         # Pass 1: Model
         # Note: All pipelines use --pass1-model. For Qwen, pass_worker.py
         # translates this to qwen_model_id parameter.
-        model1 = pass1.get('model')
+        model1 = pass1.get("model")
         if model1:
             args += ["--pass1-model", model1]
 
         # Pass 2 configuration
-        pass2 = config.get('pass2', {})
-        if pass2.get('enabled', False):
-            p2_pipeline = pass2.get('pipeline', 'qwen')
+        pass2 = config.get("pass2", {})
+        if pass2.get("enabled", False):
+            p2_pipeline = pass2.get("pipeline", "qwen")
             # ChronosJAV variants route through the qwen outer-shell pipeline
             # (mirror of the pass-1 rewrite above).
-            if p2_pipeline in ('anime-whisper', 'cohere'):
-                p2_pipeline = 'qwen'
+            if p2_pipeline in ("anime-whisper", "cohere"):
+                p2_pipeline = "qwen"
             args += ["--pass2-pipeline", p2_pipeline]
 
             # BYOP XXL: external tool — only needs exe path.
             # Extra args are read from persisted BYOP preferences in asr_config.json
             # (set via the GUI extra args text field), not passed as a CLI flag.
-            if pass2.get('isXxl') or p2_pipeline == 'xxl':
-                xxl_exe = pass2.get('xxlExe', '')
+            if pass2.get("isXxl") or p2_pipeline == "xxl":
+                xxl_exe = pass2.get("xxlExe", "")
                 if xxl_exe:
                     args += ["--xxl-exe", xxl_exe]
                 # Skip all pipeline-specific args — XXL handles everything internally
-            elif pass2.get('isTransformers'):
+            elif pass2.get("isTransformers"):
                 # Transformers pass: no sensitivity, handle HF params
-                if pass2.get('customized') and pass2.get('params'):
-                    args += ["--pass2-hf-params", json.dumps(pass2['params'])]
+                if pass2.get("customized") and pass2.get("params"):
+                    args += ["--pass2-hf-params", json.dumps(pass2["params"])]
                 # else: minimal args - backend uses model defaults
-            elif pass2.get('isQwen'):
+            elif pass2.get("isQwen"):
                 # Qwen pass: sensitivity resolves segmenter config via YAML presets
-                if pass2.get('sensitivity'):
-                    args += ["--pass2-sensitivity", pass2['sensitivity']]
+                if pass2.get("sensitivity"):
+                    args += ["--pass2-sensitivity", pass2["sensitivity"]]
                 # Always inject framer from state (even when not customized)
-                qwen2_params = dict(pass2.get('params') or {}) if pass2.get('customized') else {}
-                if pass2.get('framer'):
-                    qwen2_params['framer'] = pass2['framer']
-                if pass2.get('isAnimeWhisper'):
-                    qwen2_params['generator_backend'] = 'anime-whisper'
-                    qwen2_params.setdefault('timestamp_mode', 'vad_only')
-                    qwen2_params.setdefault('assembly_cleaner', 'passthrough')
-                    qwen2_params.setdefault('stepdown', False)
-                elif pass2.get('isCohere'):
-                    qwen2_params['generator_backend'] = 'cohere'
-                    qwen2_params.setdefault('timestamp_mode', 'aligner_vad_fallback')  # D7
-                    qwen2_params.setdefault('assembly_cleaner', 'passthrough')         # D3
+                qwen2_params = dict(pass2.get("params") or {}) if pass2.get("customized") else {}
+                if pass2.get("framer"):
+                    qwen2_params["framer"] = pass2["framer"]
+                if pass2.get("isAnimeWhisper"):
+                    qwen2_params["generator_backend"] = "anime-whisper"
+                    qwen2_params.setdefault("timestamp_mode", "vad_only")
+                    qwen2_params.setdefault("assembly_cleaner", "passthrough")
+                    qwen2_params.setdefault("stepdown", False)
+                elif pass2.get("isCohere"):
+                    qwen2_params["generator_backend"] = "cohere"
+                    qwen2_params.setdefault("timestamp_mode", "aligner_vad_fallback")  # D7
+                    qwen2_params.setdefault("assembly_cleaner", "passthrough")  # D3
                     # Triple-flip enforcement (mirror of pass 1).
-                    if qwen2_params.get('aligner_backend') == 'none':
-                        qwen2_params['timestamp_mode'] = 'vad_only'
-                        qwen2_params['stepdown'] = False
+                    if qwen2_params.get("aligner_backend") == "none":
+                        qwen2_params["timestamp_mode"] = "vad_only"
+                        qwen2_params["stepdown"] = False
                 if qwen2_params:
                     args += ["--pass2-qwen-params", json.dumps(qwen2_params)]
             else:
                 # Legacy pass: use sensitivity
-                args += ["--pass2-sensitivity", pass2.get('sensitivity', 'balanced')]
-                if pass2.get('customized') and pass2.get('params'):
-                    args += ["--pass2-params", json.dumps(pass2['params'])]
+                args += ["--pass2-sensitivity", pass2.get("sensitivity", "balanced")]
+                if pass2.get("customized") and pass2.get("params"):
+                    args += ["--pass2-params", json.dumps(pass2["params"])]
 
             # Pass 2: Scene/Segmenter/Enhancer/Model — skip for BYOP XXL (external tool)
-            if not (pass2.get('isXxl') or p2_pipeline == 'xxl'):
+            if not (pass2.get("isXxl") or p2_pipeline == "xxl"):
                 # Pass 2: Scene Detector
                 # Note: All pipelines use --pass2-scene-detector. For Qwen, pass_worker.py
                 # translates this to qwen_scene parameter.
-                scene2 = pass2.get('sceneDetector')
-                if scene2 and scene2 != 'none':
+                scene2 = pass2.get("sceneDetector")
+                if scene2 and scene2 != "none":
                     args += ["--pass2-scene-detector", scene2]
 
                 # Pass 2: Speech Segmenter
                 # - Transformers: Skip (uses HF internal chunking)
                 # - Qwen/Legacy: Use --pass2-speech-segmenter (pass_worker.py translates to qwen_segmenter for Qwen)
-                segmenter2 = pass2.get('speechSegmenter')
-                if pass2.get('isTransformers'):
+                segmenter2 = pass2.get("speechSegmenter")
+                if pass2.get("isTransformers"):
                     # Transformers: Skip segmenter entirely (HF internal chunking)
                     pass
                 else:
@@ -2670,98 +2504,98 @@ class WhisperJAVAPI:
                 # Pass 2: Speech Enhancer
                 # Note: All pipelines use --pass2-speech-enhancer. For Qwen, pass_worker.py
                 # translates this to qwen_enhancer parameter.
-                enhancer2 = pass2.get('speechEnhancer')
-                if enhancer2 and enhancer2 != 'none':
+                enhancer2 = pass2.get("speechEnhancer")
+                if enhancer2 and enhancer2 != "none":
                     # Handle FFmpeg DSP with selected effects
-                    if enhancer2 == 'ffmpeg-dsp':
-                        dsp_effects = pass2.get('dspEffects', ['loudnorm'])
-                        effects_str = ','.join(dsp_effects) if dsp_effects else 'loudnorm'
+                    if enhancer2 == "ffmpeg-dsp":
+                        dsp_effects = pass2.get("dspEffects", ["loudnorm"])
+                        effects_str = ",".join(dsp_effects) if dsp_effects else "loudnorm"
                         args += ["--pass2-speech-enhancer", f"ffmpeg-dsp:{effects_str}"]
                     else:
                         args += ["--pass2-speech-enhancer", enhancer2]
 
                 # Pass 2: Enhance-for-VAD (dual-track: enhanced audio for VAD, original for ASR)
-                if pass2.get('enhanceForVad') and enhancer2 and enhancer2 not in ('none', ''):
+                if pass2.get("enhanceForVad") and enhancer2 and enhancer2 not in ("none", ""):
                     args += ["--pass2-enhance-for-vad"]
 
                 # Pass 2: Model
                 # Note: All pipelines use --pass2-model. For Qwen, pass_worker.py
                 # translates this to qwen_model_id parameter.
-                model2 = pass2.get('model')
+                model2 = pass2.get("model")
                 if model2:
                     args += ["--pass2-model", model2]
 
         # Merge strategy (default: pass1_primary - Pass 1 as base, fill gaps from Pass 2)
-        merge_strategy = config.get('merge_strategy', 'pass1_primary')
+        merge_strategy = config.get("merge_strategy", "pass1_primary")
         args += ["--merge-strategy", merge_strategy]
 
         # Output directory
-        output_dir = config.get('output_dir', self.default_output)
+        output_dir = config.get("output_dir", self.default_output)
         args += ["--output-dir", output_dir]
 
         # Subtitle language mode
-        subs_language = config.get('subs_language', 'native')
+        subs_language = config.get("subs_language", "native")
         args += ["--subs-language", subs_language]
 
         # Source language
         # Note: All pipelines use --language. For Qwen, pass_worker.py translates
         # this to qwen_language via pass_config['language'].
-        source_language = config.get('source_language', 'japanese')
+        source_language = config.get("source_language", "japanese")
         args += ["--language", source_language]
 
         # Optional paths
-        temp_dir = config.get('temp_dir', '').strip()
+        temp_dir = config.get("temp_dir", "").strip()
         if temp_dir:
             args += ["--temp-dir", temp_dir]
 
-        if config.get('keep_temp', False):
+        if config.get("keep_temp", False):
             args += ["--keep-temp"]
 
         # Debug logging
-        if config.get('debug', False):
+        if config.get("debug", False):
             args += ["--debug"]
 
         # Output format (srt/vtt/both)
-        output_format = config.get('output_format', 'srt')
-        if output_format and output_format != 'srt':
+        output_format = config.get("output_format", "srt")
+        if output_format and output_format != "srt":
             args += ["--output-format", output_format]
 
         # Translation options (single CLI command approach)
-        if config.get('translate', False):
+        if config.get("translate", False):
             args += ["--translate"]
 
-            if config.get('translate_provider'):
-                args += ["--translate-provider", config['translate_provider']]
+            if config.get("translate_provider"):
+                args += ["--translate-provider", config["translate_provider"]]
 
-            if config.get('translate_target'):
-                args += ["--translate-target", config['translate_target']]
+            if config.get("translate_target"):
+                args += ["--translate-target", config["translate_target"]]
 
-            if config.get('translate_tone'):
-                args += ["--translate-tone", config['translate_tone']]
+            if config.get("translate_tone"):
+                args += ["--translate-tone", config["translate_tone"]]
 
-            if config.get('translate_model'):
-                args += ["--translate-model", config['translate_model']]
+            if config.get("translate_model"):
+                args += ["--translate-model", config["translate_model"]]
 
-            if config.get('translate_api_key'):
-                args += ["--translate-api-key", config['translate_api_key']]
+            if config.get("translate_api_key"):
+                args += ["--translate-api-key", config["translate_api_key"]]
 
-            if config.get('translate_title'):
-                args += ["--translate-title", config['translate_title']]
+            if config.get("translate_title"):
+                args += ["--translate-title", config["translate_title"]]
 
-            if config.get('translate_actress'):
-                args += ["--translate-actress", config['translate_actress']]
+            if config.get("translate_actress"):
+                args += ["--translate-actress", config["translate_actress"]]
 
-            if config.get('translate_plot'):
-                args += ["--translate-plot", config['translate_plot']]
+            if config.get("translate_plot"):
+                args += ["--translate-plot", config["translate_plot"]]
 
-            if config.get('translate_endpoint'):
-                args += ["--translate-endpoint", config['translate_endpoint']]
+            if config.get("translate_endpoint"):
+                args += ["--translate-endpoint", config["translate_endpoint"]]
 
             # Streaming — default True: prevents read timeout on slow MPS/CPU inference.
             # Non-streaming blocks the HTTP connection until the last token arrives; on
             # slow local backends this exceeds the timeout every batch. Streaming delivers
             # tokens incrementally so no read timeout can fire. See issue #196.
-            if config.get('translate_stream', True):
+            if config.get("translate_stream", True):
                 args += ["--stream"]
 
         return args
@@ -2770,7 +2604,7 @@ class WhisperJAVAPI:
     # Test Methods (Phase 1 - Keep for backward compatibility)
     # ========================================================================
 
-    def hello_world(self) -> Dict[str, Any]:
+    def hello_world(self) -> dict[str, Any]:
         """
         Test method to verify Python <-> JavaScript bridge.
 
@@ -2781,14 +2615,14 @@ class WhisperJAVAPI:
             "success": True,
             "message": "Hello from Python! PyWebView bridge is working.",
             "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "api_version": "Phase 2 - Backend Refactor"
+            "api_version": "Phase 2 - Backend Refactor",
         }
 
     # ========================================================================
     # Update Checker API
     # ========================================================================
 
-    def check_for_updates(self, force: bool = False) -> Dict[str, Any]:
+    def check_for_updates(self, force: bool = False) -> dict[str, Any]:
         """
         Check if a newer version of WhisperJAV is available.
 
@@ -2855,13 +2689,7 @@ class WhisperJAVAPI:
                 response["dev_commits_ahead"] = result.dev_info.commits_ahead
                 response["dev_base_tag"] = result.dev_info.base_tag
                 response["dev_recent_commits"] = [
-                    {
-                        "sha": c.short_sha,
-                        "message": c.message,
-                        "author": c.author,
-                        "date": c.date,
-                        "url": c.url
-                    }
+                    {"sha": c.short_sha, "message": c.message, "author": c.author, "date": c.date, "url": c.url}
                     for c in result.dev_info.recent_commits[:5]
                 ]
                 if result.dev_info.latest_commit:
@@ -2870,7 +2698,7 @@ class WhisperJAVAPI:
                         "message": result.dev_info.latest_commit.message,
                         "author": result.dev_info.latest_commit.author,
                         "date": result.dev_info.latest_commit.date,
-                        "url": result.dev_info.latest_commit.url
+                        "url": result.dev_info.latest_commit.url,
                     }
 
             return response
@@ -2881,10 +2709,10 @@ class WhisperJAVAPI:
                 "error": str(e),
                 "update_available": False,
                 "dev_update_available": False,
-                "current_version": "unknown"
+                "current_version": "unknown",
             }
 
-    def dismiss_update_notification(self, version: str) -> Dict[str, Any]:
+    def dismiss_update_notification(self, version: str) -> dict[str, Any]:
         """
         Record that the user dismissed the update notification for a version.
 
@@ -2900,16 +2728,13 @@ class WhisperJAVAPI:
             from pathlib import Path
 
             # Store dismissal in cache directory
-            cache_dir = Path(os.environ.get('LOCALAPPDATA', Path.home())) / '.whisperjav_cache'
+            cache_dir = Path(os.environ.get("LOCALAPPDATA", Path.home())) / ".whisperjav_cache"
             cache_dir.mkdir(parents=True, exist_ok=True)
-            dismissal_file = cache_dir / 'update_dismissed.json'
+            dismissal_file = cache_dir / "update_dismissed.json"
 
-            data = {
-                "version": version,
-                "dismissed_at": datetime.now().isoformat()
-            }
+            data = {"version": version, "dismissed_at": datetime.now().isoformat()}
 
-            with open(dismissal_file, 'w', encoding='utf-8') as f:
+            with open(dismissal_file, "w", encoding="utf-8") as f:
                 json.dump(data, f)
 
             return {"success": True}
@@ -2917,7 +2742,7 @@ class WhisperJAVAPI:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def get_dismissed_update(self) -> Dict[str, Any]:
+    def get_dismissed_update(self) -> dict[str, Any]:
         """
         Get the last dismissed update version and timestamp.
 
@@ -2928,11 +2753,11 @@ class WhisperJAVAPI:
             import json
             from pathlib import Path
 
-            cache_dir = Path(os.environ.get('LOCALAPPDATA', Path.home())) / '.whisperjav_cache'
-            dismissal_file = cache_dir / 'update_dismissed.json'
+            cache_dir = Path(os.environ.get("LOCALAPPDATA", Path.home())) / ".whisperjav_cache"
+            dismissal_file = cache_dir / "update_dismissed.json"
 
             if dismissal_file.exists():
-                with open(dismissal_file, 'r', encoding='utf-8') as f:
+                with open(dismissal_file, encoding="utf-8") as f:
                     data = json.load(f)
                     return {"success": True, "dismissed": data}
 
@@ -2941,7 +2766,7 @@ class WhisperJAVAPI:
         except Exception as e:
             return {"success": False, "error": str(e), "dismissed": None}
 
-    def start_update(self, wheel_only: bool = False) -> Dict[str, Any]:
+    def start_update(self, wheel_only: bool = False) -> dict[str, Any]:
         """
         Start the update process by spawning the update wrapper.
 
@@ -2971,18 +2796,14 @@ class WhisperJAVAPI:
                 pythonw = Path(sys.executable)
 
             # Build command
-            cmd = [
-                str(pythonw),
-                "-m", "whisperjav.update_wrapper",
-                "--pid", str(gui_pid)
-            ]
+            cmd = [str(pythonw), "-m", "whisperjav.update_wrapper", "--pid", str(gui_pid)]
             if wheel_only:
                 cmd.append("--wheel-only")
 
             # Set UTF-8 encoding to prevent Unicode crashes on Windows cp1252 console
             # This propagates to upgrade.py subprocess for older versions with Unicode symbols
             env = os.environ.copy()
-            env['PYTHONIOENCODING'] = 'utf-8'
+            env["PYTHONIOENCODING"] = "utf-8"
 
             # Spawn update wrapper as detached process
             if sys.platform == "win32":
@@ -2991,30 +2812,21 @@ class WhisperJAVAPI:
                     creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
                     close_fds=True,
                     cwd=str(install_dir),
-                    env=env
+                    env=env,
                 )
             else:
-                subprocess.Popen(
-                    cmd,
-                    start_new_session=True,
-                    cwd=str(install_dir),
-                    env=env
-                )
+                subprocess.Popen(cmd, start_new_session=True, cwd=str(install_dir), env=env)
 
             return {
                 "success": True,
                 "message": "Update process started. GUI will exit for update.",
-                "should_exit": True
+                "should_exit": True,
             }
 
         except Exception as e:
-            return {
-                "success": False,
-                "error": str(e),
-                "should_exit": False
-            }
+            return {"success": False, "error": str(e), "should_exit": False}
 
-    def open_url(self, url: str) -> Dict[str, Any]:
+    def open_url(self, url: str) -> dict[str, Any]:
         """
         Open a URL in the system's default web browser.
 
@@ -3030,7 +2842,7 @@ class WhisperJAVAPI:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def open_guide(self, guide_name: str = "qwen_guide") -> Dict[str, Any]:
+    def open_guide(self, guide_name: str = "qwen_guide") -> dict[str, Any]:
         """Open a bundled HTML guide in the system browser."""
         try:
             guide_path = Path(__file__).parent / "assets" / f"{guide_name}.html"
@@ -3047,17 +2859,17 @@ class WhisperJAVAPI:
 
     def _init_translation_state(self):
         """Initialize translation-specific state if not already done."""
-        if not hasattr(self, '_translate_process'):
-            self._translate_process: Optional[subprocess.Popen] = None
+        if not hasattr(self, "_translate_process"):
+            self._translate_process: subprocess.Popen | None = None
             self._translate_status = "idle"
-            self._translate_error: Optional[str] = None
+            self._translate_error: str | None = None
             self._translate_log_queue: queue.Queue = queue.Queue()
-            self._translate_thread: Optional[threading.Thread] = None
+            self._translate_thread: threading.Thread | None = None
             self._translate_files_total = 0
             self._translate_files_completed = 0
             self._translate_current_file = None
 
-    def get_translation_providers(self) -> Dict[str, Any]:
+    def get_translation_providers(self) -> dict[str, Any]:
         """
         Get available translation providers and their configurations.
 
@@ -3069,23 +2881,21 @@ class WhisperJAVAPI:
 
             providers = []
             for key, config in PROVIDER_CONFIGS.items():
-                providers.append({
-                    "id": key,
-                    "name": key.upper() if key in ('glm', 'gpt') else key.title(),
-                    "model": config.get('model'),
-                    "env_var": config.get('env_var'),
-                    "has_api_key": bool(os.getenv(config.get('env_var') or ''))
-                })
+                providers.append(
+                    {
+                        "id": key,
+                        "name": key.upper() if key in ("glm", "gpt") else key.title(),
+                        "model": config.get("model"),
+                        "env_var": config.get("env_var"),
+                        "has_api_key": bool(os.getenv(config.get("env_var") or "")),
+                    }
+                )
 
-            return {
-                "success": True,
-                "providers": providers,
-                "target_languages": list(SUPPORTED_TARGETS)
-            }
+            return {"success": True, "providers": providers, "target_languages": list(SUPPORTED_TARGETS)}
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def get_translation_settings(self) -> Dict[str, Any]:
+    def get_translation_settings(self) -> dict[str, Any]:
         """
         Get saved translation settings, mapped to GUI camelCase format.
 
@@ -3094,29 +2904,30 @@ class WhisperJAVAPI:
         """
         try:
             from whisperjav.translate.settings import load_settings
+
             backend = load_settings()
 
-            model_params = backend.get('model_params') or {}
+            model_params = backend.get("model_params") or {}
             gui_settings = {
-                'apiKey': backend.get('api_key', '') or '',
-                'targetLang': backend.get('target_language', 'english'),
-                'tone': backend.get('tone', 'standard'),
-                'movieTitle': backend.get('movie_title', '') or '',
-                'actress': backend.get('actress', '') or '',
-                'plot': backend.get('movie_plot', '') or '',
-                'sceneThreshold': backend.get('scene_threshold', 60),
-                'maxBatchSize': backend.get('max_batch_size', 30),
-                'temperature': model_params.get('temperature') or 0.5,
-                'topP': model_params.get('top_p') or 0.9,
-                'customEndpoint': backend.get('custom_endpoint', '') or '',
-                'ollamaUrl': backend.get('ollama_url', '') or '',
-                'provider': backend.get('provider', ''),
+                "apiKey": backend.get("api_key", "") or "",
+                "targetLang": backend.get("target_language", "english"),
+                "tone": backend.get("tone", "standard"),
+                "movieTitle": backend.get("movie_title", "") or "",
+                "actress": backend.get("actress", "") or "",
+                "plot": backend.get("movie_plot", "") or "",
+                "sceneThreshold": backend.get("scene_threshold", 60),
+                "maxBatchSize": backend.get("max_batch_size", 30),
+                "temperature": model_params.get("temperature") or 0.5,
+                "topP": model_params.get("top_p") or 0.9,
+                "customEndpoint": backend.get("custom_endpoint", "") or "",
+                "ollamaUrl": backend.get("ollama_url", "") or "",
+                "provider": backend.get("provider", ""),
             }
             return {"success": True, "settings": gui_settings}
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def save_translation_settings(self, settings: Dict[str, Any]) -> Dict[str, Any]:
+    def save_translation_settings(self, settings: dict[str, Any]) -> dict[str, Any]:
         """
         Save translation settings from GUI (camelCase) to file (snake_case).
 
@@ -3130,47 +2941,48 @@ class WhisperJAVAPI:
             dict: Success status
         """
         try:
-            from whisperjav.translate.settings import get_settings_path, load_settings
             import json
+
+            from whisperjav.translate.settings import get_settings_path, load_settings
 
             # Load existing to preserve fields the modal doesn't touch
             existing = load_settings()
 
             # Map GUI camelCase → backend snake_case
-            if 'apiKey' in settings:
-                existing['api_key'] = settings['apiKey'] or None
-            if 'targetLang' in settings:
-                existing['target_language'] = settings['targetLang']
-            if 'tone' in settings:
-                existing['tone'] = settings['tone']
-            if 'movieTitle' in settings:
-                existing['movie_title'] = settings['movieTitle'] or None
-            if 'actress' in settings:
-                existing['actress'] = settings['actress'] or None
-            if 'plot' in settings:
-                existing['movie_plot'] = settings['plot'] or None
-            if 'sceneThreshold' in settings:
-                existing['scene_threshold'] = float(settings['sceneThreshold'])
-            if 'maxBatchSize' in settings:
-                existing['max_batch_size'] = int(settings['maxBatchSize'])
-            if 'customEndpoint' in settings:
-                existing['custom_endpoint'] = settings['customEndpoint'] or None
-            if 'ollamaUrl' in settings:
-                existing['ollama_url'] = settings['ollamaUrl'] or None
-            if 'provider' in settings:
-                existing['provider'] = settings['provider']
+            if "apiKey" in settings:
+                existing["api_key"] = settings["apiKey"] or None
+            if "targetLang" in settings:
+                existing["target_language"] = settings["targetLang"]
+            if "tone" in settings:
+                existing["tone"] = settings["tone"]
+            if "movieTitle" in settings:
+                existing["movie_title"] = settings["movieTitle"] or None
+            if "actress" in settings:
+                existing["actress"] = settings["actress"] or None
+            if "plot" in settings:
+                existing["movie_plot"] = settings["plot"] or None
+            if "sceneThreshold" in settings:
+                existing["scene_threshold"] = float(settings["sceneThreshold"])
+            if "maxBatchSize" in settings:
+                existing["max_batch_size"] = int(settings["maxBatchSize"])
+            if "customEndpoint" in settings:
+                existing["custom_endpoint"] = settings["customEndpoint"] or None
+            if "ollamaUrl" in settings:
+                existing["ollama_url"] = settings["ollamaUrl"] or None
+            if "provider" in settings:
+                existing["provider"] = settings["provider"]
 
             # Nested model_params
-            mp = existing.setdefault('model_params', {})
-            if 'temperature' in settings:
-                mp['temperature'] = float(settings['temperature'])
-            if 'topP' in settings:
-                mp['top_p'] = float(settings['topP'])
+            mp = existing.setdefault("model_params", {})
+            if "temperature" in settings:
+                mp["temperature"] = float(settings["temperature"])
+            if "topP" in settings:
+                mp["top_p"] = float(settings["topP"])
 
             settings_path = get_settings_path()
             settings_path.parent.mkdir(parents=True, exist_ok=True)
 
-            with open(settings_path, 'w', encoding='utf-8') as f:
+            with open(settings_path, "w", encoding="utf-8") as f:
                 json.dump(existing, f, indent=2, ensure_ascii=False)
 
             return {"success": True, "path": str(settings_path)}
@@ -3184,46 +2996,47 @@ class WhisperJAVAPI:
     # Mapping: backend snake_case  ↔  frontend camelCase
     _GUI_SETTINGS_MAP = {
         # snake_case (backend)      camelCase (JS)
-        "mode":                      "mode",
-        "source_language":           "sourceLanguage",
-        "subs_language":             "subsLanguage",
-        "sensitivity":               "sensitivity",
-        "model_override_enabled":    "modelOverrideEnabled",
-        "model_override":            "modelOverride",
-        "output_to_source":          "outputToSource",
-        "output_dir":                "outputDir",
-        "debug_logging":             "debugLogging",
-        "output_format":             "outputFormat",
-        "keep_temp":                 "keepTemp",
-        "temp_dir":                  "tempDir",
-        "accept_cpu_mode":           "acceptCpuMode",
-        "async_processing":          "asyncProcessing",
-        "pass1_pipeline":            "pass1Pipeline",
-        "pass1_sensitivity":         "pass1Sensitivity",
-        "pass1_scene_detector":      "pass1SceneDetector",
-        "pass1_speech_enhancer":     "pass1SpeechEnhancer",
-        "pass1_speech_segmenter":    "pass1SpeechSegmenter",
-        "pass1_model":               "pass1Model",
-        "pass2_enabled":             "pass2Enabled",
-        "pass2_pipeline":            "pass2Pipeline",
-        "pass2_sensitivity":         "pass2Sensitivity",
-        "pass2_scene_detector":      "pass2SceneDetector",
-        "pass2_speech_enhancer":     "pass2SpeechEnhancer",
-        "pass2_speech_segmenter":    "pass2SpeechSegmenter",
-        "pass2_model":               "pass2Model",
-        "merge_strategy":            "mergeStrategy",
-        "pass1_preset":              "pass1Preset",
-        "pass2_preset":              "pass2Preset",
+        "mode": "mode",
+        "source_language": "sourceLanguage",
+        "subs_language": "subsLanguage",
+        "sensitivity": "sensitivity",
+        "model_override_enabled": "modelOverrideEnabled",
+        "model_override": "modelOverride",
+        "output_to_source": "outputToSource",
+        "output_dir": "outputDir",
+        "debug_logging": "debugLogging",
+        "output_format": "outputFormat",
+        "keep_temp": "keepTemp",
+        "temp_dir": "tempDir",
+        "accept_cpu_mode": "acceptCpuMode",
+        "async_processing": "asyncProcessing",
+        "pass1_pipeline": "pass1Pipeline",
+        "pass1_sensitivity": "pass1Sensitivity",
+        "pass1_scene_detector": "pass1SceneDetector",
+        "pass1_speech_enhancer": "pass1SpeechEnhancer",
+        "pass1_speech_segmenter": "pass1SpeechSegmenter",
+        "pass1_model": "pass1Model",
+        "pass2_enabled": "pass2Enabled",
+        "pass2_pipeline": "pass2Pipeline",
+        "pass2_sensitivity": "pass2Sensitivity",
+        "pass2_scene_detector": "pass2SceneDetector",
+        "pass2_speech_enhancer": "pass2SpeechEnhancer",
+        "pass2_speech_segmenter": "pass2SpeechSegmenter",
+        "pass2_model": "pass2Model",
+        "merge_strategy": "mergeStrategy",
+        "pass1_preset": "pass1Preset",
+        "pass2_preset": "pass2Preset",
     }
     # Reverse mapping (camelCase → snake_case)
     _GUI_SETTINGS_MAP_REV = {v: k for k, v in _GUI_SETTINGS_MAP.items()}
 
-    def get_gui_settings(self) -> Dict[str, Any]:
+    def get_gui_settings(self) -> dict[str, Any]:
         """
         Load persisted GUI settings and return them in camelCase for the frontend.
         """
         try:
             from whisperjav.settings.gui_settings import load_gui_settings
+
             backend = load_gui_settings()
 
             gui = {}
@@ -3234,7 +3047,7 @@ class WhisperJAVAPI:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def save_gui_settings(self, settings: Dict[str, Any]) -> Dict[str, Any]:
+    def save_gui_settings(self, settings: dict[str, Any]) -> dict[str, Any]:
         """
         Save GUI settings from frontend (camelCase) to backend file (snake_case).
         """
@@ -3258,24 +3071,24 @@ class WhisperJAVAPI:
 
     # Mapping: backend snake_case ↔ frontend camelCase for preset fields
     _PRESET_MAP = {
-        "name":              "name",
-        "pipeline":          "pipeline",
-        "sensitivity":       "sensitivity",
-        "scene_detector":    "sceneDetector",
-        "speech_enhancer":   "speechEnhancer",
-        "speech_segmenter":  "speechSegmenter",
-        "model":             "model",
-        "customized":        "customized",
-        "params":            "params",       # nested dict — passed as-is
-        "is_transformers":   "isTransformers",
-        "is_qwen":           "isQwen",
-        "is_anime_whisper":  "isAnimeWhisper",
-        "is_cohere":         "isCohere",
-        "framer":            "framer",
-        "dsp_effects":       "dspEffects",
-        "created_at":        "createdAt",
-        "updated_at":        "updatedAt",
-        "schema_version":    "schemaVersion",
+        "name": "name",
+        "pipeline": "pipeline",
+        "sensitivity": "sensitivity",
+        "scene_detector": "sceneDetector",
+        "speech_enhancer": "speechEnhancer",
+        "speech_segmenter": "speechSegmenter",
+        "model": "model",
+        "customized": "customized",
+        "params": "params",  # nested dict — passed as-is
+        "is_transformers": "isTransformers",
+        "is_qwen": "isQwen",
+        "is_anime_whisper": "isAnimeWhisper",
+        "is_cohere": "isCohere",
+        "framer": "framer",
+        "dsp_effects": "dspEffects",
+        "created_at": "createdAt",
+        "updated_at": "updatedAt",
+        "schema_version": "schemaVersion",
     }
     _PRESET_MAP_REV = {v: k for k, v in _PRESET_MAP.items()}
 
@@ -3299,10 +3112,11 @@ class WhisperJAVAPI:
             out[snake] = value
         return out
 
-    def list_presets(self) -> Dict[str, Any]:
+    def list_presets(self) -> dict[str, Any]:
         """List all saved ensemble parameter presets."""
         try:
             from whisperjav.settings.presets import list_presets
+
             presets = list_presets()
             return {
                 "success": True,
@@ -3311,10 +3125,11 @@ class WhisperJAVAPI:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def load_preset(self, name: str) -> Dict[str, Any]:
+    def load_preset(self, name: str) -> dict[str, Any]:
         """Load a preset by name."""
         try:
             from whisperjav.settings.presets import load_preset
+
             data = load_preset(name)
             if data is None:
                 return {"success": False, "error": f"Preset not found: {name}"}
@@ -3322,50 +3137,62 @@ class WhisperJAVAPI:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def save_preset(self, name: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    def save_preset(self, name: str, data: dict[str, Any]) -> dict[str, Any]:
         """Save a preset.  *data* is camelCase from the frontend."""
         try:
             from whisperjav.settings.presets import save_preset
+
             backend = self._preset_from_camel(data)
             ok = save_preset(name, backend)
             return {"success": ok}
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def delete_preset(self, name: str) -> Dict[str, Any]:
+    def delete_preset(self, name: str) -> dict[str, Any]:
         """Delete a preset by name."""
         try:
             from whisperjav.settings.presets import delete_preset
+
             ok = delete_preset(name)
             return {"success": ok}
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def test_provider_connection(self, provider: str, api_key: str = None) -> Dict[str, Any]:
+    def test_provider_connection(
+        self,
+        provider: str,
+        api_key: str | None = None,
+        endpoint: str | None = None,
+        model: str | None = None,
+    ) -> dict[str, Any]:
         """
         Test connection to a translation provider.
 
         Args:
             provider: Provider ID (deepseek, glm, groq, local, etc.)
             api_key: Optional API key to test (uses env var if not provided)
+            endpoint: OpenAI-compatible API base URL for the custom provider
+            model: Model name to verify with the custom provider
 
         Returns:
             dict: Connection test result
         """
         try:
-            from whisperjav.translate.providers import PROVIDER_CONFIGS
-            import urllib.request
-            import urllib.error
             import json
+            import urllib.error
+            import urllib.request
+
+            from whisperjav.translate.providers import PROVIDER_CONFIGS
 
             config = PROVIDER_CONFIGS.get(provider)
             if not config:
                 return {"success": False, "error": f"Unknown provider: {provider}"}
 
             # Ollama: test server connectivity instead of API key
-            if provider == 'ollama':
+            if provider == "ollama":
                 try:
                     from whisperjav.translate.ollama_manager import OllamaManager
+
                     mgr = OllamaManager(base_url=self._get_ollama_url())
                     if mgr.detect_server():
                         return {"success": True, "message": "Ollama server is running"}
@@ -3376,42 +3203,88 @@ class WhisperJAVAPI:
                 except Exception as e:
                     return {"success": False, "error": f"Ollama check failed: {e}"}
 
-            # Local/Custom providers don't require API keys
-            if provider in ('local', 'custom'):
-                return {
-                    "success": True,
-                    "message": f"{provider.capitalize()} provider - no API key required",
-                    "local": provider == 'local'
-                }
+            # Local provider does not expose an external endpoint to test.
+            if provider == "local":
+                return {"success": True, "message": "Local provider - no API key required", "local": True}
+
+            # Custom uses a real OpenAI-compatible chat request.  A key remains
+            # optional for local servers such as Ollama, LM Studio, and vLLM.
+            if provider == "custom":
+                endpoint = (endpoint or "").strip()
+                model = (model or "").strip()
+                if not endpoint:
+                    return {"success": False, "error": "Custom provider requires an Endpoint URL."}
+                if not model:
+                    return {"success": False, "error": "Custom provider requires a model name."}
+
+                from urllib.parse import urlparse
+
+                from whisperjav.translate.core import _api_base_to_custom_server
+
+                server_address, chat_path = _api_base_to_custom_server(endpoint)
+                parsed_endpoint = urlparse(endpoint)
+                if (
+                    parsed_endpoint.scheme not in ("http", "https")
+                    or not parsed_endpoint.netloc
+                    or not server_address
+                    or not chat_path
+                ):
+                    return {"success": False, "error": "Invalid custom Endpoint URL."}
+                test_url = f"{server_address.rstrip('/')}{chat_path}"
+                payload = json.dumps(
+                    {
+                        "model": model,
+                        "messages": [{"role": "user", "content": "Reply with OK."}],
+                        "max_tokens": 1,
+                        "stream": False,
+                    }
+                ).encode("utf-8")
+                headers = {"Content-Type": "application/json"}
+                if api_key:
+                    headers["Authorization"] = f"Bearer {api_key}"
+
+                req = urllib.request.Request(test_url, data=payload, headers=headers, method="POST")
+                try:
+                    with urllib.request.urlopen(req, timeout=15) as response:
+                        return {
+                            "success": True,
+                            "message": f"Connected to custom endpoint with model '{model}'",
+                            "status_code": response.status,
+                        }
+                except urllib.error.HTTPError as e:
+                    try:
+                        details = e.read().decode("utf-8", errors="replace")[:300]
+                    except Exception:
+                        details = ""
+                    if e.code in (401, 403):
+                        error = "Authentication was rejected. Provide a valid API key if this endpoint requires one."
+                    elif e.code == 404:
+                        error = "Endpoint or model was not found. Check the URL and model name."
+                    else:
+                        error = f"Custom endpoint returned HTTP {e.code}."
+                    if details:
+                        error = f"{error} {details}"
+                    return {"success": False, "error": error, "status_code": e.code}
+                except urllib.error.URLError as e:
+                    return {"success": False, "error": f"Could not reach custom endpoint: {e.reason}"}
 
             # Get API key
-            env_var = config.get('env_var') or ''
+            env_var = config.get("env_var") or ""
             key = api_key or (os.getenv(env_var) if env_var else None)
             if not key:
-                return {
-                    "success": False,
-                    "error": f"No API key. Set {config.get('env_var')} or provide key."
-                }
+                return {"success": False, "error": f"No API key. Set {config.get('env_var')} or provide key."}
 
             # Test with a minimal request
-            api_base = config.get('api_base', 'https://api.openai.com/v1')
+            api_base = config.get("api_base", "https://api.openai.com/v1")
             test_url = f"{api_base.rstrip('/')}/models"
 
             req = urllib.request.Request(
-                test_url,
-                headers={
-                    "Authorization": f"Bearer {key}",
-                    "Content-Type": "application/json"
-                }
+                test_url, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
             )
 
             try:
                 with urllib.request.urlopen(req, timeout=10) as response:
-                    return {
-                        "success": True,
-                        "message": f"Connected to {provider}",
-                        "status_code": response.status
-                    }
+                    return {"success": True, "message": f"Connected to {provider}", "status_code": response.status}
             except urllib.error.HTTPError as e:
                 if e.code == 401:
                     return {"success": False, "error": "Invalid API key"}
@@ -3422,7 +3295,7 @@ class WhisperJAVAPI:
                     return {
                         "success": True,
                         "message": f"API key accepted by {provider}",
-                        "warning": f"Models endpoint returned {e.code}"
+                        "warning": f"Models endpoint returned {e.code}",
                     }
 
         except Exception as e:
@@ -3431,19 +3304,27 @@ class WhisperJAVAPI:
     # ── Ollama-specific API methods ──────────────────────────────────────
 
     _CURATED_MODELS_FALLBACK = [
-        {"model": "hf.co/mradermacher/shisa-v2.1-qwen3-8b-GGUF:Q8_0", "size": "8.7 GB", "label": "Shisa-v2.1-Qwen3-8B Q8"},
-        {"model": "huihui_ai/qwen2.5-abliterate:7b-instruct-q4_K_M", "size": "4.7 GB", "label": "Qwen2.5-7B-Abliterated Q4"},
+        {
+            "model": "hf.co/mradermacher/shisa-v2.1-qwen3-8b-GGUF:Q8_0",
+            "size": "8.7 GB",
+            "label": "Shisa-v2.1-Qwen3-8B Q8",
+        },
+        {
+            "model": "huihui_ai/qwen2.5-abliterate:7b-instruct-q4_K_M",
+            "size": "4.7 GB",
+            "label": "Qwen2.5-7B-Abliterated Q4",
+        },
         {"model": "dolphin-llama3:8b-256k-v2.9-q4_K_M", "size": "4.8 GB", "label": "Dolphin-Llama3-8B-256K Q4"},
     ]
 
-    def get_ollama_curated_models(self) -> Dict[str, Any]:
+    def get_ollama_curated_models(self) -> dict[str, Any]:
         """Return the curated Ollama model list from config."""
-        config_path = Path(__file__).parent.parent / 'config' / 'ollama_models.json'
+        config_path = Path(__file__).parent.parent / "config" / "ollama_models.json"
         try:
-            with open(config_path, 'r') as f:
+            with open(config_path) as f:
                 models = json.load(f)
             return {"success": True, "models": models}
-        except (FileNotFoundError, json.JSONDecodeError) as e:
+        except (FileNotFoundError, json.JSONDecodeError):
             # Fallback so the GUI doesn't break if the config is missing
             return {"success": True, "models": self._CURATED_MODELS_FALLBACK}
 
@@ -3451,15 +3332,17 @@ class WhisperJAVAPI:
         """Get Ollama URL from settings or default."""
         try:
             from whisperjav.translate.settings import load_settings
+
             settings = load_settings()
-            return settings.get('ollama_url') or None
+            return settings.get("ollama_url") or None
         except Exception:
             return None
 
-    def detect_ollama(self) -> Dict[str, Any]:
+    def detect_ollama(self) -> dict[str, Any]:
         """Check Ollama installation and server status."""
         try:
             from whisperjav.translate.ollama_manager import OllamaManager
+
             mgr = OllamaManager(base_url=self._get_ollama_url())
             server_running = mgr.detect_server()
             installation = mgr.detect_installation()
@@ -3473,20 +3356,22 @@ class WhisperJAVAPI:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def start_ollama_server(self) -> Dict[str, Any]:
+    def start_ollama_server(self) -> dict[str, Any]:
         """Start the Ollama server if installed but not running."""
         try:
             from whisperjav.translate.ollama_manager import OllamaManager
+
             mgr = OllamaManager(base_url=self._get_ollama_url())
             started = mgr.start_server()
             return {"success": started}
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def list_ollama_models(self) -> Dict[str, Any]:
+    def list_ollama_models(self) -> dict[str, Any]:
         """List models available on the local Ollama server."""
         try:
             from whisperjav.translate.ollama_manager import OllamaManager
+
             mgr = OllamaManager(base_url=self._get_ollama_url())
             if not mgr.detect_server():
                 return {"success": False, "error": "Ollama server is not running"}
@@ -3495,10 +3380,11 @@ class WhisperJAVAPI:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def recommend_ollama_model(self) -> Dict[str, Any]:
+    def recommend_ollama_model(self) -> dict[str, Any]:
         """Get VRAM-aware model recommendation."""
         try:
             from whisperjav.translate.ollama_manager import OllamaManager
+
             mgr = OllamaManager()
             rec = mgr.recommend_model()
             return {
@@ -3511,10 +3397,11 @@ class WhisperJAVAPI:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def pull_ollama_model(self, model_name: str) -> Dict[str, Any]:
+    def pull_ollama_model(self, model_name: str) -> dict[str, Any]:
         """Pull (download) a model from the Ollama registry."""
         try:
             from whisperjav.translate.ollama_manager import OllamaManager
+
             mgr = OllamaManager(base_url=self._get_ollama_url())
             success = mgr.pull_model(model_name)
             return {"success": success, "model": model_name}
@@ -3523,7 +3410,7 @@ class WhisperJAVAPI:
 
     # ── File selection methods ───────────────────────────────────────────
 
-    def select_srt_files(self) -> Dict[str, Any]:
+    def select_srt_files(self) -> dict[str, Any]:
         """
         Open file dialog to select SRT files for translation.
 
@@ -3536,22 +3423,15 @@ class WhisperJAVAPI:
 
         window = windows[0]
 
-        file_types = [
-            'Subtitle Files (*.srt)',
-            'All Files (*.*)'
-        ]
+        file_types = ["Subtitle Files (*.srt)", "All Files (*.*)"]
 
-        result = window.create_file_dialog(
-            FileDialog.OPEN,
-            allow_multiple=True,
-            file_types=file_types
-        )
+        result = window.create_file_dialog(FileDialog.OPEN, allow_multiple=True, file_types=file_types)
 
         if result and len(result) > 0:
             return {"success": True, "paths": list(result)}
         return {"success": False, "message": "No files selected"}
 
-    def select_srt_folder(self) -> Dict[str, Any]:
+    def select_srt_folder(self) -> dict[str, Any]:
         """
         Open folder dialog and find .srt files in the selected folder.
 
@@ -3573,7 +3453,7 @@ class WhisperJAVAPI:
             return {"success": False, "message": "No .srt files found in selected folder"}
         return {"success": False, "message": "No folder selected"}
 
-    def start_translation(self, options: Dict[str, Any]) -> Dict[str, Any]:
+    def start_translation(self, options: dict[str, Any]) -> dict[str, Any]:
         """
         Start translation process.
 
@@ -3609,7 +3489,7 @@ class WhisperJAVAPI:
             args = [sys.executable, "-u", "-m", "whisperjav.translate.cli"]
 
             # Input files
-            inputs = options.get('inputs', [])
+            inputs = options.get("inputs", [])
             if not inputs:
                 return {"success": False, "error": "No input files specified"}
 
@@ -3617,65 +3497,65 @@ class WhisperJAVAPI:
             args.extend(inputs)
 
             # Provider
-            provider = options.get('provider', 'deepseek')
+            provider = options.get("provider", "deepseek")
             args.extend(["--provider", provider])
 
             # Ollama-specific: pass URL and auto-confirm model pull
-            if provider == 'ollama':
+            if provider == "ollama":
                 ollama_url = self._get_ollama_url()
                 if ollama_url:
                     args.extend(["--ollama-url", ollama_url])
                 args.append("--yes")  # Auto-confirm: GUI user has already chosen the model
 
             # Target language
-            target = options.get('target_language', options.get('target', 'english'))
+            target = options.get("target_language", options.get("target", "english"))
             args.extend(["--target", target])
 
             # Source language
-            source = options.get('source_language', 'japanese')
+            source = options.get("source_language", "japanese")
             args.extend(["--source", source])
 
             # Optional arguments
-            if options.get('model'):
-                args.extend(["--model", options['model']])
-            if options.get('api_key'):
-                args.extend(["--api-key", options['api_key']])
-            if options.get('tone'):
-                args.extend(["--tone", options['tone']])
-            if options.get('movie_title'):
-                args.extend(["--movie-title", options['movie_title']])
+            if options.get("model"):
+                args.extend(["--model", options["model"]])
+            if options.get("api_key"):
+                args.extend(["--api-key", options["api_key"]])
+            if options.get("tone"):
+                args.extend(["--tone", options["tone"]])
+            if options.get("movie_title"):
+                args.extend(["--movie-title", options["movie_title"]])
             # Names field (multi-line) → --actress CLI arg
-            if options.get('names'):
-                args.extend(["--actress", options['names']])
-            if options.get('movie_plot') or options.get('plot'):
-                args.extend(["--movie-plot", options.get('movie_plot') or options['plot']])
-            if options.get('endpoint'):
-                args.extend(["--endpoint", options['endpoint']])
-            if options.get('rate_limit'):
-                args.extend(["--rate-limit", str(options['rate_limit'])])
-            if options.get('scene_threshold'):
-                args.extend(["--scene-threshold", str(options['scene_threshold'])])
-            if options.get('max_batch_size'):
-                args.extend(["--max-batch-size", str(options['max_batch_size'])])
-            if options.get('max_retries'):
-                args.extend(["--max-retries", str(options['max_retries'])])
+            if options.get("names"):
+                args.extend(["--actress", options["names"]])
+            if options.get("movie_plot") or options.get("plot"):
+                args.extend(["--movie-plot", options.get("movie_plot") or options["plot"]])
+            if options.get("endpoint"):
+                args.extend(["--endpoint", options["endpoint"]])
+            if options.get("rate_limit"):
+                args.extend(["--rate-limit", str(options["rate_limit"])])
+            if options.get("scene_threshold"):
+                args.extend(["--scene-threshold", str(options["scene_threshold"])])
+            if options.get("max_batch_size"):
+                args.extend(["--max-batch-size", str(options["max_batch_size"])])
+            if options.get("max_retries"):
+                args.extend(["--max-retries", str(options["max_retries"])])
             # Output directory — honor the shared Destination section.
             # 'source' is a sentinel meaning "save next to input file" (default).
-            _out_dir = options.get('output_dir', '')
-            if _out_dir and _out_dir.lower().strip() != 'source':
+            _out_dir = options.get("output_dir", "")
+            if _out_dir and _out_dir.lower().strip() != "source":
                 args.extend(["-o", _out_dir])
 
             # Streaming — default True: prevents read timeout on slow MPS/CPU inference.
             # Non-streaming blocks the HTTP connection until the last token arrives; on
             # slow local backends this exceeds the timeout every batch. Streaming delivers
             # tokens incrementally so no read timeout can fire. See issue #196.
-            if options.get('stream', True):
+            if options.get("stream", True):
                 args.append("--stream")
 
             # Debug logging — enables PySubtrans logging.debug() output.
             # Shows: messages sent to API, raw model responses, batch flow,
             # instruction loading. The checkbox is in GUI Advanced Options.
-            if options.get('debug'):
+            if options.get("debug"):
                 args.append("--debug")
 
             # Start process with unbuffered output for real-time streaming
@@ -3697,23 +3577,20 @@ class WhisperJAVAPI:
                 encoding="utf-8",
                 errors="replace",
                 cwd=str(REPO_ROOT),
-                env=env
+                env=env,
             )
 
             self._translate_status = "running"
             self._translate_error = None
 
             # Start output streaming thread
-            self._translate_thread = threading.Thread(
-                target=self._stream_translation_output,
-                daemon=True
-            )
+            self._translate_thread = threading.Thread(target=self._stream_translation_output, daemon=True)
             self._translate_thread.start()
 
             return {
                 "success": True,
                 "message": f"Translation started with {len(inputs)} file(s)",
-                "pid": self._translate_process.pid
+                "pid": self._translate_process.pid,
             }
 
         except Exception as e:
@@ -3723,24 +3600,25 @@ class WhisperJAVAPI:
     def _stream_translation_output(self):
         """Background thread to stream translation output and parse progress."""
         import re
+
         try:
             if self._translate_process and self._translate_process.stdout:
                 for line in self._translate_process.stdout:
                     self._translate_log_queue.put(line)
                     # Parse progress: "Translating [1/3]: file_a.srt"
-                    m = re.search(r'Translating \[(\d+)/(\d+)\]:\s+(.+)', line)
+                    m = re.search(r"Translating \[(\d+)/(\d+)\]:\s+(.+)", line)
                     if m:
                         self._translate_files_total = int(m.group(2))
                         self._translate_current_file = m.group(3).strip()
                     # Parse completion: "Complete: file_a.english.srt"
-                    if 'Complete:' in line:
+                    if "Complete:" in line:
                         self._translate_files_completed += 1
                     # Capture error messages for GUI display
-                    if 'TRANSLATION FAILED' in line:
-                        self._translate_error = 'Translation failed — no subtitles were translated'
-                    elif line.startswith('Failed:') and not self._translate_error:
+                    if "TRANSLATION FAILED" in line:
+                        self._translate_error = "Translation failed — no subtitles were translated"
+                    elif line.startswith("Failed:") and not self._translate_error:
                         self._translate_error = line.strip()
-                    elif 'Batch processing finished with' in line and 'error' in line:
+                    elif "Batch processing finished with" in line and "error" in line:
                         self._translate_error = line.strip()
         except Exception as e:
             self._translate_log_queue.put(f"\n[ERROR] {e}\n")
@@ -3748,7 +3626,7 @@ class WhisperJAVAPI:
             if self._translate_process:
                 self._translate_process.wait()
 
-    def cancel_translation(self) -> Dict[str, Any]:
+    def cancel_translation(self) -> dict[str, Any]:
         """
         Cancel running translation process.
 
@@ -3781,7 +3659,7 @@ class WhisperJAVAPI:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def get_translation_status(self) -> Dict[str, Any]:
+    def get_translation_status(self) -> dict[str, Any]:
         """
         Get current translation status.
 
@@ -3807,21 +3685,21 @@ class WhisperJAVAPI:
                             self._translate_error = f"Translation process exited with code {exit_code}"
                         self._translate_log_queue.put(f"\n[ERROR] Exit code: {exit_code}\n")
 
-        files_total = getattr(self, '_translate_files_total', 0)
-        files_completed = getattr(self, '_translate_files_completed', 0)
+        files_total = getattr(self, "_translate_files_total", 0)
+        files_completed = getattr(self, "_translate_files_completed", 0)
         progress = int(100 * files_completed / max(files_total, 1)) if files_total > 0 else 0
 
         return {
             "status": self._translate_status,
             "progress": progress,
-            "current_file": getattr(self, '_translate_current_file', None),
+            "current_file": getattr(self, "_translate_current_file", None),
             "files_completed": files_completed,
             "files_total": files_total,
             "has_logs": not self._translate_log_queue.empty(),
             "error": self._translate_error,
         }
 
-    def get_translation_logs(self) -> List[str]:
+    def get_translation_logs(self) -> list[str]:
         """
         Get new translation log lines.
 

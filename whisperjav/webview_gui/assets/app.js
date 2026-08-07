@@ -5121,8 +5121,8 @@ const EnsembleManager = {
             config.translate_tone = translateSettings.tone || 'standard';
             // Use model override if provided, otherwise use selected model
             config.translate_model = translateSettings.modelOverride || translateSettings.model || null;
-            // Local/custom providers don't require API key (custom: optional via --translate-api-key)
-            config.translate_api_key = (translateSettings.provider === 'local' || translateSettings.provider === 'custom') ? null : (translateSettings.apiKey || null);
+            // Custom endpoints may require authentication; only the local provider never uses an API key.
+            config.translate_api_key = translateSettings.provider === 'local' ? null : (translateSettings.apiKey || null);
             config.translate_title = translateSettings.movieTitle || null;
             config.translate_actress = translateSettings.actress || null;
             config.translate_plot = translateSettings.plot || null;
@@ -6721,6 +6721,9 @@ const TranslatorManager = {
     async testConnection() {
         const provider = document.getElementById('translatorProvider')?.value;
         const apiKey = document.getElementById('translatorApiKey')?.value || null;
+        const endpoint = document.getElementById('translatorCustomEndpoint')?.value?.trim() || null;
+        const modelOverride = document.getElementById('translatorCustomModel')?.value?.trim() || '';
+        const model = modelOverride || document.getElementById('translatorModel')?.value || null;
 
         const testBtn = document.getElementById('translatorTestConnection');
         const originalText = testBtn.textContent;
@@ -6728,7 +6731,7 @@ const TranslatorManager = {
         testBtn.disabled = true;
 
         try {
-            const result = await pywebview.api.test_provider_connection(provider, apiKey);
+            const result = await pywebview.api.test_provider_connection(provider, apiKey, endpoint, model);
             const statusEl = document.getElementById('translatorApiStatus');
 
             if (result.success) {
@@ -7394,16 +7397,19 @@ const TranslationSettingsModal = {
         const statusEl = document.getElementById('translationApiStatus');
         const provider = document.getElementById('ensembleTranslateProvider')?.value || 'local';
         const apiKey = document.getElementById('translationApiKey')?.value || '';
+        const endpoint = document.getElementById('translationCustomEndpoint')?.value?.trim() || '';
+        const modelOverride = document.getElementById('ensembleTranslateModelOverride')?.value?.trim() || '';
+        const model = modelOverride || document.getElementById('ensembleTranslateModel')?.value || '';
 
-        // Ollama/Local/custom providers don't need API key testing
-        if (provider === 'ollama' || provider === 'local' || provider === 'custom') {
+        // Ollama and Local have dedicated local-server checks. Custom must make
+        // a real request because its endpoint and model are user supplied.
+        if (provider === 'ollama' || provider === 'local') {
             if (statusEl) {
                 if (provider === 'ollama') statusEl.textContent = 'Ollama (No API Key)';
                 else if (provider === 'local') statusEl.textContent = 'Local (No API)';
-                else statusEl.textContent = 'Custom (No API)';
                 statusEl.className = 'api-status connected';
             }
-            const label = provider === 'ollama' ? 'Ollama' : provider === 'local' ? 'Local LLM' : 'Custom endpoint';
+            const label = provider === 'ollama' ? 'Ollama' : 'Local LLM';
             ConsoleManager.log(`${label} provider selected - no API key required`, 'info');
             return;
         }
@@ -7415,7 +7421,7 @@ const TranslationSettingsModal = {
         }
 
         try {
-            const result = await pywebview.api.test_provider_connection(provider, apiKey);
+            const result = await pywebview.api.test_provider_connection(provider, apiKey, endpoint, model);
             if (statusEl) {
                 if (result.success) {
                     statusEl.textContent = 'Connected';
