@@ -718,10 +718,7 @@ def run_pass_worker(payload: WorkerPayload, result_file: str) -> None:
                 os.getpid(), pass_number, media_info.get("path"), len(basename)
             )
             try:
-                result = pipeline.process({
-                    **media_info,
-                    "path": Path(media_info["path"]),
-                })
+                result = pipeline.process(media_info)
 
                 # Debug log: pipeline result summary
                 logger.debug(

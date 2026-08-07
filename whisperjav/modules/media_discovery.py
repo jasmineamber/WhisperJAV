@@ -6,6 +6,7 @@ from typing import Dict, Optional, List
 import subprocess
 import json
 import glob
+from urllib.parse import urlsplit
 
 from whisperjav.utils.logger import logger
 
@@ -20,7 +21,9 @@ class MediaDiscovery:
         # Supported extensions
         self.video_extensions = {'.mp4', '.avi', '.mkv', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.mpg', '.mpeg'}
         self.audio_extensions = {'.mp3', '.wav', '.flac', '.aac', '.ogg', '.wma', '.m4a', '.m4b', '.opus'}
-        self.supported_extensions = self.video_extensions | self.audio_extensions
+        self.stream_extensions = {'.strm'}
+        self.supported_extensions = self.video_extensions | self.audio_extensions | self.stream_extensions
+        self.supported_stream_schemes = {'http', 'https', 'rtsp', 'rtmp', 'rtmps'}
     
     def _check_ffprobe(self) -> bool:
         """Check if ffprobe is available."""
@@ -114,6 +117,9 @@ class MediaDiscovery:
             info['type'] = 'unknown'
             info['error'] = 'File not found'
             return info
+
+        if info['extension'] in self.stream_extensions:
+            return self._analyze_strm_file(path, info)
         
         # Determine media type from extension
         if info['extension'] in self.video_extensions:
@@ -129,6 +135,45 @@ class MediaDiscovery:
             if detailed_info:
                 info.update(detailed_info)
         
+        return info
+
+    def _analyze_strm_file(self, path: Path, info: Dict[str, Optional[str]]) -> Dict[str, Optional[str]]:
+        """Resolve a local .strm file to a supported remote media URL."""
+        try:
+            content = path.read_text(encoding='utf-8-sig')
+        except (OSError, UnicodeDecodeError) as e:
+            info.update({
+                'type': 'unknown',
+                'error': f"Unable to read .strm file: {e}",
+            })
+            logger.error("Unable to read .strm file '%s': %s", path, e)
+            return info
+
+        entries = [line.strip() for line in content.splitlines() if line.strip()]
+        if len(entries) != 1:
+            info.update({
+                'type': 'unknown',
+                'error': '.strm file must contain exactly one non-empty network URL',
+            })
+            logger.error("Unsupported .strm file '%s': expected exactly one network URL", path)
+            return info
+
+        source = entries[0]
+        parsed = urlsplit(source)
+        if parsed.scheme.lower() not in self.supported_stream_schemes or not parsed.netloc:
+            info.update({
+                'type': 'unknown',
+                'error': '.strm local file paths are not supported; use an http(s), rtsp, or rtmp URL',
+            })
+            logger.error("Unsupported .strm content in '%s': local file paths are not supported", path)
+            return info
+
+        # Keep the .strm path as the task identity; only the extractor consumes this URL.
+        info.update({
+            'type': 'video',
+            'source_type': 'strm_url',
+            'input_source': source,
+        })
         return info
     
     def _get_ffprobe_info(self, file_path: str) -> Optional[Dict]:

@@ -162,7 +162,7 @@ class FastPipeline(BasePipeline):
             logger.info("Step 1: Transforming audio")
             
             audio_path = self.temp_dir / f"{media_basename}_extracted.wav"
-            extracted_audio, duration = self.audio_extractor.extract(input_file, audio_path)
+            extracted_audio, duration = self.audio_extractor.extract(media_info.get('input_source', input_file), audio_path)
             self.metadata_manager.update_processing_stage(
                 master_metadata, "audio_extraction", "completed",
                 output_path=str(audio_path),

@@ -268,7 +268,7 @@ class BalancedPipeline(BasePipeline):
             self.progress.set_current_step("Transforming audio", 1, 6)
 
             audio_path = self.temp_dir / f"{media_basename}_extracted.wav"
-            extracted_audio, duration = self.audio_extractor.extract(input_file, audio_path)
+            extracted_audio, duration = self.audio_extractor.extract(media_info.get('input_source', input_file), audio_path)
             master_metadata["input_info"]["processed_audio_file"] = str(extracted_audio)
             master_metadata["input_info"]["audio_duration_seconds"] = duration
             self.metadata_manager.update_processing_stage(

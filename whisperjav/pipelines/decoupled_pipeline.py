@@ -424,7 +424,7 @@ class DecoupledPipeline(BasePipeline):
         phase1_start = time.time()
 
         audio_path = self.temp_dir / f"{media_basename}_extracted.wav"
-        extracted_audio, duration = self.audio_extractor.extract(input_file, audio_path)
+        extracted_audio, duration = self.audio_extractor.extract(media_info.get('input_source', input_file), audio_path)
 
         master_metadata["duration_seconds"] = duration
         master_metadata["stages"]["extraction"] = {

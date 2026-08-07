@@ -36,18 +36,18 @@ class AudioExtractor:
         Returns:
             Tuple of (output_path, duration_seconds)
         """
-        input_file = Path(input_file)
         output_path = Path(output_path)
+        input_source = str(input_file)
 
         # Ensure output directory exists
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
-        logger.debug(f"Extracting audio from {input_file.name}")
+        logger.debug("Extracting audio from %s", input_source)
 
         # Build FFmpeg command
         cmd = [
             self.ffmpeg_path,
-            "-i", str(input_file),
+            "-i", input_source,
             "-vn",  # No video
             "-acodec", self.audio_codec,
             "-ar", str(self.sample_rate),
