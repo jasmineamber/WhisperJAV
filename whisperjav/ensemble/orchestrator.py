@@ -32,6 +32,7 @@ class EnsembleOrchestrator:
         progress_display=None,
         log_level: str = "INFO",
         serial_file_processing: bool = False,
+        skip_pass2_on_pass1_failure: bool = False,
         **kwargs
     ):
         """
@@ -67,6 +68,7 @@ class EnsembleOrchestrator:
         self.progress_display = progress_display
         self.log_level = log_level
         self.serial_file_processing = serial_file_processing
+        self.skip_pass2_on_pass1_failure = skip_pass2_on_pass1_failure
         self.extra_kwargs = kwargs
         self.worker_kwargs = self._filter_picklable_kwargs(kwargs)
 
@@ -188,53 +190,71 @@ class EnsembleOrchestrator:
 
         pass2_results: Dict[str, Dict[str, Any]] = {}
         if pass2_config:
-            logger.info(
-                "Pass 2 is enabled (%s). Launching worker...",
-                pass2_config['pipeline'],
-            )
+            pass2_media = serialized_media
+            if self.skip_pass2_on_pass1_failure:
+                pass2_media = []
+                for media_info in serialized_media:
+                    basename = media_info['basename']
+                    if pass1_results.get(basename, {}).get('status') == 'completed':
+                        pass2_media.append(media_info)
+                    else:
+                        pass2_results[basename] = {
+                            'status': 'skipped',
+                            'error': 'Skipped because Pass 1 failed',
+                        }
+                skipped_count = len(serialized_media) - len(pass2_media)
+                if skipped_count:
+                    logger.info(
+                        "Skipping Pass 2 for %d file(s) whose Pass 1 failed",
+                        skipped_count,
+                    )
 
-            # Trace pass 2 start
-            self.tracer.emit("ensemble_pass_start", {
-                "pass_number": 2,
-                "pipeline": pass2_config.get('pipeline'),
-                "config": pass2_config,
-            })
+            if pass2_media:
+                logger.info(
+                    "Pass 2 is enabled (%s). Launching worker for %d file(s)...",
+                    pass2_config['pipeline'], len(pass2_media),
+                )
 
-            logger.debug(
-                "Starting Pass 2 for %d files with pipeline=%s, sensitivity=%s",
-                len(serialized_media),
-                pass2_config.get('pipeline'), pass2_config.get('sensitivity')
-            )
+                self.tracer.emit("ensemble_pass_start", {
+                    "pass_number": 2,
+                    "pipeline": pass2_config.get('pipeline'),
+                    "config": pass2_config,
+                })
 
-            pass2_results = self._run_pass_in_subprocess(
-                pass_number=2,
-                media_files=serialized_media,
-                pass_config=pass2_config,
-                language_code=pass_languages[2],
-            )
+                logger.debug(
+                    "Starting Pass 2 for %d files with pipeline=%s, sensitivity=%s",
+                    len(pass2_media), pass2_config.get('pipeline'), pass2_config.get('sensitivity')
+                )
 
-            # Trace pass 2 complete
-            pass2_completed = sum(1 for r in pass2_results.values() if r.get('status') == 'completed')
-            pass2_failed = sum(1 for r in pass2_results.values() if r.get('status') == 'failed')
-            pass2_subs = sum(r.get('subtitles', 0) for r in pass2_results.values() if r.get('status') == 'completed')
+                pass2_results.update(self._run_pass_in_subprocess(
+                    pass_number=2,
+                    media_files=pass2_media,
+                    pass_config=pass2_config,
+                    language_code=pass_languages[2],
+                ))
 
-            logger.debug(
-                "Pass 2 results: %d completed, %d failed, basenames=%s",
-                pass2_completed, pass2_failed, list(pass2_results.keys())
-            )
+                pass2_completed = sum(1 for r in pass2_results.values() if r.get('status') == 'completed')
+                pass2_failed = sum(1 for r in pass2_results.values() if r.get('status') == 'failed')
+                pass2_subs = sum(r.get('subtitles', 0) for r in pass2_results.values() if r.get('status') == 'completed')
 
-            self.tracer.emit("ensemble_pass_complete", {
-                "pass_number": 2,
-                "results_count": len(pass2_results),
-                "completed": pass2_completed,
-                "failed": pass2_failed,
-            })
+                logger.debug(
+                    "Pass 2 results: %d completed, %d failed, basenames=%s",
+                    pass2_completed, pass2_failed, list(pass2_results.keys())
+                )
 
-            # Log pass 2 completion for user feedback
-            logger.info(
-                "Pass 2 completed: %d/%d file(s) successful, %d subtitles total",
-                pass2_completed, len(pass2_results), pass2_subs
-            )
+                self.tracer.emit("ensemble_pass_complete", {
+                    "pass_number": 2,
+                    "results_count": len(pass2_results),
+                    "completed": pass2_completed,
+                    "failed": pass2_failed,
+                })
+
+                logger.info(
+                    "Pass 2 completed: %d/%d file(s) successful, %d subtitles total",
+                    pass2_completed, len(pass2_media), pass2_subs
+                )
+            else:
+                logger.info("Pass 2 skipped: no files completed Pass 1")
 
         all_metadata: List[Dict[str, Any]] = []
         table_rows: List[Dict[str, str]] = []
@@ -517,7 +537,18 @@ class EnsembleOrchestrator:
 
             # --- Pass 2 (if enabled) ---
             pass2_results: Dict[str, Dict[str, Any]] = {}
-            if pass2_config:
+            pass1_succeeded = (
+                pass1_results.get(basename, {}).get('status') == 'completed'
+            )
+            if pass2_config and self.skip_pass2_on_pass1_failure and not pass1_succeeded:
+                logger.info("[%d/%d] %s: Pass 2 skipped because Pass 1 failed", file_idx, total_files, basename)
+                pass2_results = {
+                    basename: {
+                        'status': 'skipped',
+                        'error': 'Skipped because Pass 1 failed',
+                    }
+                }
+            if pass2_config and (pass1_succeeded or not self.skip_pass2_on_pass1_failure):
                 logger.info(
                     "[%d/%d] %s — Pass 2 (%s)...",
                     file_idx, total_files, basename, pass2_config['pipeline'],

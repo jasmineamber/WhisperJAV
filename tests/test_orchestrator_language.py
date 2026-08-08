@@ -71,6 +71,57 @@ def test_process_batch_handles_none_overrides(tmp_path, monkeypatch):
     assert final_path.exists()
 
 
+def test_process_batch_skips_pass2_for_failed_pass1_files(tmp_path, monkeypatch):
+    orchestrator = EnsembleOrchestrator(
+        output_dir=str(tmp_path / "out"),
+        temp_dir=str(tmp_path / "tmp"),
+        keep_temp_files=True,
+        subs_language="native",
+        skip_pass2_on_pass1_failure=True,
+    )
+    media_files = [
+        {"basename": "successful", "path": str(tmp_path / "successful.wav")},
+        {"basename": "failed", "path": str(tmp_path / "failed.wav")},
+    ]
+    pass1_srt = tmp_path / "out" / "successful.ja.pass1.srt"
+    pass2_srt = tmp_path / "out" / "successful.ja.pass2.srt"
+    pass1_srt.parent.mkdir(parents=True)
+    pass1_srt.write_text("pass1", encoding="utf-8")
+    pass2_srt.write_text("pass2", encoding="utf-8")
+    calls = []
+
+    def fake_run_pass(*, pass_number, media_files, **kwargs):
+        calls.append((pass_number, [media["basename"] for media in media_files]))
+        if pass_number == 1:
+            return {
+                "successful": {"status": "completed", "srt_path": str(pass1_srt), "subtitles": 1},
+                "failed": {"status": "failed", "error": "Pass 1 failed"},
+            }
+        return {
+            "successful": {"status": "completed", "srt_path": str(pass2_srt), "subtitles": 1},
+        }
+
+    monkeypatch.setattr(orchestrator, "_run_pass_in_subprocess", fake_run_pass)
+
+    def fake_merge(*args, **kwargs):
+        output_path = Path(kwargs["output_path"])
+        output_path.write_text("merged", encoding="utf-8")
+        return {"merged_count": 1}
+
+    monkeypatch.setattr(orchestrator.merge_engine, "merge", fake_merge)
+    results = orchestrator.process_batch(
+        media_files=media_files,
+        pass1_config={"pipeline": "balanced"},
+        pass2_config={"pipeline": "balanced"},
+        merge_strategy="pass1_primary",
+    )
+
+    assert calls == [(1, ["successful", "failed"]), (2, ["successful"])]
+    assert results[0]["status"] == "completed"
+    assert results[1]["status"] == "failed"
+    assert results[1]["pass2"]["status"] == "skipped"
+
+
 def test_process_batch_reports_merge_failure_and_summary(tmp_path, monkeypatch):
     orchestrator = _build_orchestrator(tmp_path)
 

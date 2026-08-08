@@ -256,6 +256,8 @@ def parse_arguments():
     twopass_group.add_argument("--ensemble-serial", action="store_true",
                                help="Complete each file (Pass1+Pass2+Merge) before starting the next. "
                                     "Slower (reloads models per file) but delivers results incrementally.")
+    twopass_group.add_argument("--skip-pass2-on-pass1-failure", action="store_true",
+                               help="Skip Pass 2 for each file whose Pass 1 did not complete successfully.")
 
     # BYOP (Bring Your Own Provider) — external ASR tool integration
     byop_group = parser.add_argument_group("BYOP — Bring Your Own Provider")
@@ -2266,6 +2268,7 @@ def main():
                 parameter_tracer=tracer,
                 log_level=log_level,
                 serial_file_processing=getattr(args, 'ensemble_serial', False),
+                skip_pass2_on_pass1_failure=getattr(args, 'skip_pass2_on_pass1_failure', False),
             )
 
             # Process all files with batch processing for optimal VRAM usage
