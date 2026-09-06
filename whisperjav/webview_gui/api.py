@@ -15,7 +15,7 @@ import threading
 import time
 import webbrowser
 from pathlib import Path
-from typing import Any
+from typing import Any, Dict
 
 import webview
 from webview import FileDialog
@@ -158,6 +158,11 @@ class WhisperJAVAPI:
         sensitivity = options.get("sensitivity", "balanced")
         args += ["--sensitivity", sensitivity]
 
+        # Verbosity is a GUI-level option that must be forwarded to the CLI.
+        verbosity = options.get("verbosity")
+        if verbosity:
+            args += ["--verbosity", str(verbosity)]
+
         # Scene detection method (optional)
         scene_method = options.get("scene_detection_method", "").strip()
         if scene_method:
@@ -199,6 +204,9 @@ class WhisperJAVAPI:
         speech_segmenter = options.get("speech_segmenter", "").strip()
         if speech_segmenter:
             args += ["--speech-segmenter", speech_segmenter]
+        elif options.get("no_vad", False):
+            # Preserve the legacy GUI option when no explicit segmenter wins.
+            args += ["--no-vad"]
 
         # Model override
         model_override = options.get("model_override", "").strip()
