@@ -32,6 +32,9 @@ from whisperjav.utils.logger import logger
 from whisperjav.utils.progress_display import DummyProgress
 
 from whisperjav.modules.speech_enhancement import (
+    # Kept as a module-level compatibility export for integrations that patch
+    # the historical constant during pipeline construction tests.
+    SCENE_EXTRACTION_SR,  # noqa: F401
     create_enhancer_direct,
     enhance_scenes,
     enhance_single_audio,

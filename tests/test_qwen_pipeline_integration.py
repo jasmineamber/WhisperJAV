@@ -168,8 +168,11 @@ class TestPipelineBackendSelection:
         """Test that qwen backend can use auditok scene detection."""
         with patch('whisperjav.pipelines.transformers_pipeline.AudioExtractor'):
             with patch('whisperjav.pipelines.transformers_pipeline.SCENE_EXTRACTION_SR', 48000):
-                # Patch the scene_detection module's DynamicSceneDetector
-                with patch('whisperjav.modules.scene_detection.DynamicSceneDetector'):
+                # Patch the current scene detector factory used by the pipeline.
+                with patch(
+                    'whisperjav.modules.scene_detection_backends.SceneDetectorFactory'
+                    '.safe_create_from_legacy_kwargs'
+                ):
                     from whisperjav.pipelines.transformers_pipeline import TransformersPipeline
 
                     pipeline = TransformersPipeline(

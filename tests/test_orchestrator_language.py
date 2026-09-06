@@ -85,7 +85,7 @@ def test_process_batch_skips_pass2_for_failed_pass1_files(tmp_path, monkeypatch)
     ]
     pass1_srt = tmp_path / "out" / "successful.ja.pass1.srt"
     pass2_srt = tmp_path / "out" / "successful.ja.pass2.srt"
-    pass1_srt.parent.mkdir(parents=True)
+    pass1_srt.parent.mkdir(parents=True, exist_ok=True)
     pass1_srt.write_text("pass1", encoding="utf-8")
     pass2_srt.write_text("pass2", encoding="utf-8")
     calls = []
