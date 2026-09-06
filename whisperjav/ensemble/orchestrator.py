@@ -678,8 +678,29 @@ class EnsembleOrchestrator:
         p = mp_context.Process(target=run_pass_worker, args=(payload, result_file))
         p.start()
 
-        # Wait for process to die (Nuclear Exit or crash)
-        p.join()
+        # Wait for process to die (Nuclear Exit or crash).  A few native CUDA/
+        # logging combinations on Windows can leave a worker alive after it has
+        # already written its Drop-Box result.  Do not let that orphan prevent
+        # the parent from reaching the merge step.
+        result_path = Path(result_file)
+        result_ready_at = None
+        while p.is_alive():
+            p.join(timeout=0.5)
+            if result_path.exists():
+                if result_ready_at is None:
+                    result_ready_at = time.monotonic()
+                elif time.monotonic() - result_ready_at >= 5.0:
+                    logger.warning(
+                        "Pass %s worker wrote its Drop-Box but did not exit; "
+                        "terminating the orphaned worker",
+                        pass_number,
+                    )
+                    p.terminate()
+                    p.join(timeout=5.0)
+                    break
+
+        # Reap a process that exited between the last liveness check and here.
+        p.join(timeout=0)
 
         # Analyze the aftermath
         if p.exitcode != 0:
@@ -690,12 +711,12 @@ class EnsembleOrchestrator:
 
         # Read result from Drop-Box
         worker_output = None
-        if Path(result_file).exists():
+        if result_path.exists():
             try:
-                with open(result_file, 'rb') as f:
+                with open(result_path, 'rb') as f:
                     worker_output = pickle.load(f)
                 # Clean up Drop-Box file
-                Path(result_file).unlink()
+                result_path.unlink()
             except Exception as e:
                 logger.error("Pass %s: Failed to read Drop-Box: %s", pass_number, e)
 

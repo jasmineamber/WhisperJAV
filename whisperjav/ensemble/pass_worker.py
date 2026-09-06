@@ -539,8 +539,8 @@ def _write_dropbox_and_exit(result_file: str, result: Dict[str, Any], tracer, ex
 
     This helper function:
     1. Flushes the tracer (if active)
-    2. Flushes all logging handlers
-    3. Writes the result to the Drop-Box file
+    2. Writes the result atomically to the Drop-Box file
+    3. Flushes all logging handlers
     4. Calls os._exit() to skip Python's shutdown sequence
 
     The Nuclear Exit prevents ctranslate2 C++ destructors from running
@@ -563,18 +563,22 @@ def _write_dropbox_and_exit(result_file: str, result: Dict[str, Any], tracer, ex
             except Exception:
                 pass  # Non-critical
 
-        # 2. Flush all logging handlers
-        # This ensures we see all logs before the process dies
+        # 2. Write Drop-Box atomically.  The parent may recover a completed
+        # result if a native library prevents this worker from exiting.
+        result_path = Path(result_file)
+        temp_result_path = result_path.with_suffix(result_path.suffix + ".tmp")
+        with open(temp_result_path, 'wb') as f:
+            pickle.dump(result, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp_result_path, result_path)
+
+        # 3. Flush all logging handlers.  Do this after publishing the result:
+        # logging integrations can block while closing on Windows.
         try:
             logging.shutdown()
         except Exception:
             pass  # Non-critical
-
-        # 3. Write result to Drop-Box
-        with open(result_file, 'wb') as f:
-            pickle.dump(result, f)
-
-        logger.debug("[Worker %s] Drop-Box written: %s", os.getpid(), result_file)
 
     except Exception as e:
         # If we can't write the Drop-Box, log and exit with error
